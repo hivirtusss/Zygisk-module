@@ -296,6 +296,10 @@
 
     invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
 
+    sget-boolean v0, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
+
+    if-nez v0, :cond_14b
+
     iget-object v0, p0, Lcom/floatingmenu/MenuLoader$1$1$1$1;->this$2:Lcom/floatingmenu/MenuLoader$1$1$1;
 
     iget-object v0, v0, Lcom/floatingmenu/MenuLoader$1$1$1;->val$activity:Landroid/app/Activity;
@@ -351,6 +355,10 @@
     invoke-interface {v0}, Landroid/content/SharedPreferences$Editor;->apply()V
 
     :cond_12a
+    sget-boolean v0, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
+
+    if-eqz v0, :cond_14b
+
     iget-object v0, p0, Lcom/floatingmenu/MenuLoader$1$1$1$1;->this$2:Lcom/floatingmenu/MenuLoader$1$1$1;
 
     iget-object v0, v0, Lcom/floatingmenu/MenuLoader$1$1$1;->val$activity:Landroid/app/Activity;

@@ -4774,39 +4774,7 @@
 
     sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
 
-    const-string v6, "sim1_net_mock"
-
-    invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonBoolean(Ljava/lang/String;Ljava/lang/String;)Z
-
-    move-result v6
-
-    sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    const-string v6, "sim2_net_mock"
-
-    invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonBoolean(Ljava/lang/String;Ljava/lang/String;)Z
-
-    move-result v6
-
-    sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
-
-    sget-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    if-nez v6, :cond_f0
-
-    const-string v6, "mock_data_subscription"
-
-    invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonBoolean(Ljava/lang/String;Ljava/lang/String;)Z
-
-    move-result v6
-
-    if-eqz v6, :cond_f0
-
-    const/4 v6, 0x1
-
-    sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    :cond_f0
+    const-string v6, "license_key"
 
     invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
@@ -5039,21 +5007,21 @@
     :cond_7
     sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
 
-    if-nez v1, :cond_e
+    if-nez v1, :cond_c
 
     return-void
 
-    :cond_e
+    :cond_c
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v1
 
-    if-nez v1, :cond_15
+    if-nez v1, :cond_13
 
     return-void
 
-    :cond_15
-    :try_start_e
+    :cond_13
+    :try_start_13
     const-string v1, "android.os.ServiceManager"
 
     invoke-static {v1}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -5096,7 +5064,7 @@
 
     check-cast v1, Landroid/os/IBinder;
 
-    if-eqz v1, :cond_5e
+    if-eqz v1, :cond_63
 
     const-class v5, Landroid/os/IBinder;
 
@@ -5120,7 +5088,7 @@
 
     sput-object v1, Lcom/floatingmenu/MenuLoader;->sIConnectivityBinderProxy:Landroid/os/IBinder;
 
-    if-eqz v2, :cond_5e
+    if-eqz v2, :cond_63
 
     const-string v5, "connectivity"
 
@@ -5133,13 +5101,13 @@
     const/4 v1, 0x1
 
     sput-boolean v1, Lcom/floatingmenu/MenuLoader;->sConnectivityHooksApplied:Z
-    :try_end_5e
-    .catchall {:try_start_e .. :try_end_5e} :catchall_5f
+    :try_end_63
+    .catchall {:try_start_13 .. :try_end_63} :catchall_64
 
-    :cond_5e
+    :cond_63
     return-void
 
-    :catchall_5f
+    :catchall_64
     move-exception v1
 
     const-string v2, "Failed to apply connectivity hooks (ignored)"
