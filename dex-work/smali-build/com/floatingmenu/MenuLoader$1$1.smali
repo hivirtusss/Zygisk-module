@@ -189,10 +189,6 @@
 
     move-result-object v0
 
-    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-eqz v1, :cond_48
-
     invoke-static {p1}, Lcom/floatingmenu/FloatingMenu;->show(Landroid/app/Activity;)V
 
     :cond_48

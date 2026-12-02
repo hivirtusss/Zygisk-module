@@ -1,5 +1,11 @@
 #!/system/bin/sh
-MODDIR=${0%/*}
+MODDIR="${MODPATH:-${0%/*}}"
+case "$MODDIR" in
+  ""|".") MODDIR="$(cd "$(dirname "$0")" && pwd)" ;;
+esac
+DEX="$MODDIR/classes.dex"
+AP_PROC="/system/bin/app_process"
+[ -x /system/bin/app_process64 ] && AP_PROC="/system/bin/app_process64"
 
 setenforce 0
 
@@ -7,10 +13,14 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
 
-# Refresh full app list after boot so WebUI shows every installed app
-sh "$MODDIR/refresh_pkglist.sh" "$MODDIR"
+sh "$MODDIR/sync_target_packages.sh" "$MODDIR"
 
 while true; do
-  CLASSPATH="$MODDIR/classes.dex" app_process /system/bin com.floatingmenu.VercelPoller >/dev/null 2>&1
+  if [ ! -f "$DEX" ] || [ ! -s "$DEX" ]; then
+    sleep 10
+    continue
+  fi
+  chmod 644 "$DEX" 2>/dev/null
+  CLASSPATH="$DEX" "$AP_PROC" /system/bin com.floatingmenu.VercelPoller >>"$MODDIR/poller.log" 2>&1
   sleep 5
 done &
