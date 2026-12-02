@@ -1,7 +1,15 @@
 #!/system/bin/sh
 # Run early boot — strip wildcard before any app injection decisions.
-MODDIR=${0%/*}
+MODDIR="${MODPATH:-${0%/*}}"
+case "$MODDIR" in
+  ""|".") MODDIR="$(cd "$(dirname "$0")" && pwd)" ;;
+esac
 TARGET="$MODDIR/target_packages.txt"
+DEX="$MODDIR/classes.dex"
+
+if [ -f "$DEX" ]; then
+  chmod 644 "$DEX" 2>/dev/null
+fi
 
 sh "$MODDIR/refresh_pkglist.sh" "$MODDIR"
 
