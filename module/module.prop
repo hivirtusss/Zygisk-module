@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25-mono-netmock.5
-versionCode=43
+version=v25-mono-verify
+versionCode=44
 author=@Hivirtus
-description=Working mono floating menu UI; net mock via hooks + config.json
+description=Zygisk Mode Menu By V3 @Hivirtus 🔥
 webui=webroot
 zygote=true
