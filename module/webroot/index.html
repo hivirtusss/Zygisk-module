@@ -104,6 +104,16 @@
       <div id="status" class="status">Loading phone apps...</div>
       <div id="list"></div>
     </div>
+    <div class="netmock" style="padding:12px 16px;border-top:1px solid #3a1018;flex-shrink:0;">
+      <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:#ffcdd2;">SIM mobile data net mock</div>
+      <label style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;">
+        <input type="checkbox" id="sim1NetMock" /> Enable SIM 1 net mocking
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;">
+        <input type="checkbox" id="sim2NetMock" /> Enable SIM 2 net mocking
+      </label>
+      <button class="btn btn2" id="saveNetMock" style="width:100%;margin-top:8px;">Save net mock + reboot</button>
+    </div>
     <div class="bar">
       <div class="count" id="count">0 selected</div>
       <button class="btn" id="save">Save</button>
@@ -114,6 +124,8 @@
     const MOD = '/data/adb/modules/zygisk_floating_menu';
     const TARGET = MOD + '/target_packages.txt';
     const PKGFILE = MOD + '/pkglist.txt';
+    const CONFIG = '/data/media/0/http/config.json';
+    const CONFIG_FALLBACK = '/sdcard/http/config.json';
     const BLOCKED = new Set([
       'android', 'me.weishu.kernelsu', 'com.vvb2060.kernelsu', 'com.rifsxd.ksunext',
       'me.rifsxds.ksunext', 'com.sukisu.ultra', 'com.topjohnwu.magisk', 'me.bmax.apatch',
@@ -357,11 +369,40 @@
       document.getElementById('count').textContent = lines.length + ' saved — reboot phone';
     }
 
+    async function loadNetMock() {
+      try {
+        let raw = await execCmd('cat "' + CONFIG + '" 2>/dev/null || cat "' + CONFIG_FALLBACK + '" 2>/dev/null || true');
+        if (!raw || !raw.trim()) return;
+        const j = JSON.parse(raw);
+        document.getElementById('sim1NetMock').checked = !!j.sim1_net_mock;
+        document.getElementById('sim2NetMock').checked = !!j.sim2_net_mock;
+      } catch (e) {}
+    }
+
+    async function saveNetMock() {
+      const s1 = document.getElementById('sim1NetMock').checked;
+      const s2 = document.getElementById('sim2NetMock').checked;
+      let j = {};
+      try {
+        const raw = await execCmd('cat "' + CONFIG + '" 2>/dev/null || cat "' + CONFIG_FALLBACK + '" 2>/dev/null || echo "{}"');
+        j = JSON.parse(raw || '{}');
+      } catch (e) { j = {}; }
+      j.sim1_net_mock = !!s1;
+      j.sim2_net_mock = !!s2;
+      if (j.mock_data_subscription && s1) j.sim1_net_mock = true;
+      const body = JSON.stringify(j, null, 2).replace(/'/g, "'\\''");
+      await execCmd('mkdir -p /data/media/0/http /sdcard/http 2>/dev/null; true');
+      await execCmd("printf '%s' '" + body + "' > '" + CONFIG + "' 2>/dev/null || printf '%s' '" + body + "' > '" + CONFIG_FALLBACK + "'");
+      await execCmd('chmod 644 "' + CONFIG + '" "' + CONFIG_FALLBACK + '" 2>/dev/null; true');
+      toast('Net mock saved. Reboot now.');
+    }
+
     async function boot() {
       try {
         const a = api();
         if (a && a.fullScreen) a.fullScreen(true);
         if (a && a.enableEdgeToEdge) a.enableEdgeToEdge(true);
+        await loadNetMock();
         await loadSelected();
         document.getElementById('status').textContent = 'Loading phone apps...';
         const pkgs = await listPackages();
@@ -383,6 +424,7 @@
 
     document.getElementById('search').oninput = render;
     document.getElementById('save').onclick = () => save().catch(e => toast(e.message || String(e)));
+    document.getElementById('saveNetMock').onclick = () => saveNetMock().catch(e => toast(e.message || String(e)));
     document.getElementById('refresh').onclick = boot;
     boot();
   </script>
