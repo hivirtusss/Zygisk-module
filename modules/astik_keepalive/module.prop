@@ -1,6 +1,0 @@
-id=astik_keepalive
-name=Astik Keep-Alive (root watchdog)
-version=v1.0
-versionCode=1
-author=Astik
-description=Keeps com.astik.module polling/injection alive after ROM kills. Whitelists battery, sets appops, restarts the foreground service every 15s, spares it from LMKD.
