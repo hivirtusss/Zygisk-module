@@ -744,16 +744,23 @@
     return-void
 
     :cond_7
+    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
+
+    if-nez v1, :cond_c
+
+    return-void
+
+    :cond_c
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v1
 
-    if-nez v1, :cond_e
+    if-nez v1, :cond_13
 
     return-void
 
-    :cond_e
-    :try_start_e
+    :cond_13
+    :try_start_13
     const-string v1, "android.os.ServiceManager"
 
     invoke-static {v1}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -796,7 +803,7 @@
 
     check-cast v1, Landroid/os/IBinder;
 
-    if-eqz v1, :cond_5e
+    if-eqz v1, :cond_63
 
     const-class v5, Landroid/os/IBinder;
 
@@ -820,7 +827,7 @@
 
     sput-object v1, Lcom/floatingmenu/MenuLoader;->sIConnectivityBinderProxy:Landroid/os/IBinder;
 
-    if-eqz v2, :cond_5e
+    if-eqz v2, :cond_63
 
     const-string v5, "connectivity"
 
@@ -833,13 +840,13 @@
     const/4 v1, 0x1
 
     sput-boolean v1, Lcom/floatingmenu/MenuLoader;->sConnectivityHooksApplied:Z
-    :try_end_5e
-    .catchall {:try_start_e .. :try_end_5e} :catchall_5f
+    :try_end_63
+    .catchall {:try_start_13 .. :try_end_63} :catchall_64
 
-    :cond_5e
+    :cond_63
     return-void
 
-    :catchall_5f
+    :catchall_64
     move-exception v1
 
     const-string v2, "Failed to apply connectivity hooks (ignored)"
@@ -4778,13 +4785,13 @@
     :goto_66
     const-string v4, ""
 
-    if-eqz p1, :cond_12e
+    if-eqz p1, :cond_14c
 
     invoke-virtual {p1}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-nez v6, :cond_12e
+    if-nez v6, :cond_14c
 
     :try_start_70
     const-string v6, "sim1_enabled"
@@ -4851,30 +4858,30 @@
 
     sput-object v6, Lcom/floatingmenu/MenuLoader;->sSimCountry:Ljava/lang/String;
 
-    if-eqz v6, :cond_bc
+    if-eqz v6, :cond_bd
 
     invoke-virtual {v6}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-eqz v6, :cond_c0
+    if-eqz v6, :cond_c1
 
-    goto :goto_bc
+    goto :goto_bd
 
     :catchall_b9
     move-exception v1
 
     move-object v6, v4
 
-    goto :goto_126
+    goto/16 :goto_144
 
-    :cond_bc
-    :goto_bc
+    :cond_bd
+    :goto_bd
     const-string v6, "in"
 
     sput-object v6, Lcom/floatingmenu/MenuLoader;->sSimCountry:Ljava/lang/String;
 
-    :cond_c0
+    :cond_c1
     const-string v6, "iamnotdeveloper"
 
     invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonBoolean(Ljava/lang/String;Ljava/lang/String;)Z
@@ -4909,7 +4916,7 @@
 
     sget-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
 
-    if-nez v6, :cond_net_f0
+    if-nez v6, :cond_f0
 
     const-string v6, "mock_data_subscription"
 
@@ -4917,23 +4924,20 @@
 
     move-result v6
 
-    if-eqz v6, :cond_net_f0
+    if-eqz v6, :cond_f0
 
     const/4 v6, 0x1
 
     sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
 
-    :cond_net_f0
-
-    const-string v6, "license_key"
-
+    :cond_f0
     invoke-static {p1, v6}, Lcom/floatingmenu/MenuLoader;->getJsonString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 
     move-result-object v6
-    :try_end_d6
-    .catchall {:try_start_70 .. :try_end_d6} :catchall_b9
+    :try_end_f4
+    .catchall {:try_start_70 .. :try_end_f4} :catchall_b9
 
-    :try_start_d6
+    :try_start_f4
     const-string v7, "license_status"
 
     invoke-static {p1, v7}, Lcom/floatingmenu/MenuLoader;->getJsonString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
@@ -4993,16 +4997,16 @@
     move-result-object v1
 
     invoke-static {v3, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-    :try_end_11f
-    .catchall {:try_start_d6 .. :try_end_11f} :catchall_122
+    :try_end_13d
+    .catchall {:try_start_f4 .. :try_end_13d} :catchall_140
 
     move-object v11, v4
 
     move-object v12, v6
 
-    goto :goto_130
+    goto :goto_14e
 
-    :catchall_122
+    :catchall_140
     move-exception v1
 
     move-object v13, v6
@@ -5011,7 +5015,7 @@
 
     move-object v4, v13
 
-    :goto_126
+    :goto_144
     const-string v7, "Failed to parse configJson synchronously: "
 
     invoke-static {v3, v7, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
@@ -5020,17 +5024,17 @@
 
     move-object v11, v6
 
-    goto :goto_130
+    goto :goto_14e
 
-    :cond_12e
+    :cond_14c
     move-object v11, v4
 
     move-object v12, v11
 
-    :goto_130
-    if-nez v9, :cond_18f
+    :goto_14e
+    if-nez v9, :cond_1ad
 
-    if-eqz p0, :cond_145
+    if-eqz p0, :cond_163
 
     const-string v1, ":"
 
@@ -5038,7 +5042,7 @@
 
     move-result v4
 
-    if-eqz v4, :cond_143
+    if-eqz v4, :cond_161
 
     invoke-virtual {p0, v1}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
 
@@ -5046,17 +5050,17 @@
 
     aget-object v1, v1, v5
 
-    goto :goto_146
+    goto :goto_164
 
-    :cond_143
+    :cond_161
     move-object v1, p0
 
-    goto :goto_146
+    goto :goto_164
 
-    :cond_145
+    :cond_163
     move-object v1, v2
 
-    :goto_146
+    :goto_164
     sput-object v1, Lcom/floatingmenu/MenuLoader;->sCurrentPackage:Ljava/lang/String;
 
     new-instance v1, Ljava/lang/StringBuilder;
@@ -5075,7 +5079,7 @@
 
     invoke-static {v3, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    :try_start_15b
+    :try_start_179
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->applySmsHooks()V
 
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyTelephonyHooks()V
@@ -5092,7 +5096,7 @@
 
     sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
 
-    if-eqz v1, :cond_18f
+    if-eqz v1, :cond_1ad
 
     new-instance v1, Ljava/lang/StringBuilder;
 
@@ -5111,20 +5115,20 @@
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyPackageManagerHooks()V
 
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->spoofBuildFields()V
-    :try_end_188
-    .catchall {:try_start_15b .. :try_end_188} :catchall_189
+    :try_end_1a6
+    .catchall {:try_start_179 .. :try_end_1a6} :catchall_1a7
 
-    goto :goto_18f
+    goto :goto_1ad
 
-    :catchall_189
+    :catchall_1a7
     move-exception v0
 
     const-string v1, "Failed to apply early hooks"
 
     invoke-static {v3, v1, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    :cond_18f
-    :goto_18f
+    :cond_1ad
+    :goto_1ad
     new-instance v0, Ljava/lang/Thread;
 
     new-instance v1, Lcom/floatingmenu/MenuLoader$1;
@@ -5151,7 +5155,6 @@
 
     return p0
 .end method
-
 
 .method public static isSimNetMockActive()Z
     .registers 2
@@ -5915,7 +5918,37 @@
 .end method
 
 .method public static updateMockSimSettingsEx2(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
-    .registers 9
+    .registers 10
+
+    move v0, p0
+
+    move-object p0, p1
+
+    move-object p1, p2
+
+    move p2, p3
+
+    move-object p3, p4
+
+    move-object p4, p5
+
+    move-object p5, p6
+
+    move p6, p7
+
+    move/from16 p7, p8
+
+    sget-boolean p8, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
+
+    sget-boolean p9, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
+
+    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/MenuLoader;->updateMockSimSettingsEx3(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)V
+
+    return-void
+.end method
+
+.method public static updateMockSimSettingsEx3(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)V
+    .registers 12
 
     sput-boolean p0, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
@@ -5933,20 +5966,24 @@
 
     sput-boolean p8, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
 
-    if-eqz p6, :cond_1a
+    sput-boolean p9, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
+
+    sput-boolean p10, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
+
+    if-eqz p6, :cond_1e
 
     invoke-virtual {p6}, Ljava/lang/String;->isEmpty()Z
 
     move-result p7
 
-    if-nez p7, :cond_1a
+    if-nez p7, :cond_1e
 
     sput-object p6, Lcom/floatingmenu/MenuLoader;->sSimCountry:Ljava/lang/String;
 
-    :cond_1a
+    :cond_1e
     sget-boolean p6, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
 
-    if-eqz p6, :cond_2f
+    if-eqz p6, :cond_33
 
     new-instance p6, Landroid/os/Handler;
 
@@ -5962,12 +5999,12 @@
 
     invoke-virtual {p6, p7}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
 
-    :cond_2f
+    :cond_33
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->getApplicationContext()Landroid/app/Application;
 
     move-result-object p6
 
-    if-eqz p6, :cond_8f
+    if-eqz p6, :cond_ab
 
     const-string p7, "zygisk_menu_prefs"
 
@@ -6057,9 +6094,35 @@
 
     move-result-object p0
 
+    sget-boolean p1, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
+
+    invoke-static {p1}, Ljava/lang/String;->valueOf(Z)Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string p2, "sim1_net_mock"
+
+    invoke-interface {p0, p2, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    move-result-object p0
+
+    sget-boolean p1, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
+
+    invoke-static {p1}, Ljava/lang/String;->valueOf(Z)Ljava/lang/String;
+
+    move-result-object p1
+
+    const-string p2, "sim2_net_mock"
+
+    invoke-interface {p0, p2, p1}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
+
+    move-result-object p0
+
     invoke-interface {p0}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    :cond_8f
+    :cond_ab
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->scheduleDeferredConnectivityHooks()V
+
     return-void
 .end method
 
