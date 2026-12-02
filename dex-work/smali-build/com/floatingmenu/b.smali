@@ -159,7 +159,7 @@
 .method public static bridge synthetic q(Landroid/widget/Switch;)V
     .registers 2
 
-    const-string v0, "Enable SIM 1 Net Mocking"
+    const-string v0, "sim mocking net 1"
 
     invoke-virtual {p0, v0}, Landroid/widget/Switch;->setText(Ljava/lang/CharSequence;)V
 
@@ -169,7 +169,7 @@
 .method public static bridge synthetic r(Landroid/widget/Switch;)V
     .registers 2
 
-    const-string v0, "Enable SIM 2 Net Mocking"
+    const-string v0, "sim mocking net 2"
 
     invoke-virtual {p0, v0}, Landroid/widget/Switch;->setText(Ljava/lang/CharSequence;)V
 

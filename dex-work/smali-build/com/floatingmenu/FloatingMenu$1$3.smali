@@ -21,8 +21,6 @@
 
 .field final synthetic val$switchDev:Landroid/widget/Switch;
 
-.field final synthetic val$switchMockData:Landroid/widget/Switch;
-
 .field final synthetic val$switchNoRoot:Landroid/widget/Switch;
 
 .field final synthetic val$switchSim1:Landroid/widget/Switch;
@@ -31,8 +29,8 @@
 
 
 # direct methods
-.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;Landroid/widget/Switch;)V
-    .registers 12
+.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;)V
+    .registers 11
 
     iput-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->this$0:Lcom/floatingmenu/FloatingMenu$1;
 
@@ -53,8 +51,6 @@
     iput-object p9, p0, Lcom/floatingmenu/FloatingMenu$1$3;->val$switchDev:Landroid/widget/Switch;
 
     iput-object p10, p0, Lcom/floatingmenu/FloatingMenu$1$3;->val$switchNoRoot:Landroid/widget/Switch;
-
-    iput-object p11, p0, Lcom/floatingmenu/FloatingMenu$1$3;->val$switchMockData:Landroid/widget/Switch;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
@@ -146,7 +142,9 @@
 
     move-result v10
 
-    iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->val$switchMockData:Landroid/widget/Switch;
+    iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->this$0:Lcom/floatingmenu/FloatingMenu$1;
+
+    iget-object p1, p1, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
 
     invoke-static {p1}, Lcom/floatingmenu/b;->h(Landroid/widget/Switch;)Z
 
@@ -166,7 +164,6 @@
 
     const-string v0, "Saving SIM settings..."
 
-    # invokes: Lcom/floatingmenu/FloatingMenu;->showToast(Landroid/content/Context;Ljava/lang/String;)V
     invoke-static {p1, v0}, Lcom/floatingmenu/FloatingMenu;->access$200(Landroid/content/Context;Ljava/lang/String;)V
 
     new-instance v13, Lcom/floatingmenu/FloatingMenu$1$3$1;
