@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25-mono-netmock.3
-versionCode=41
+version=v25-mono-netmock.4
+versionCode=42
 author=@Hivirtus
-description=Virtus v25 mono base + SIM1/SIM2 net mock only
+description=Exact virtus v25 mono scripts; dex adds SIM net mock only
 webui=webroot
 zygote=true

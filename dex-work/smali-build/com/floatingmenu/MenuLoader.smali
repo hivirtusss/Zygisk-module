@@ -5005,22 +5005,15 @@
     return-void
 
     :cond_7
-    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-nez v1, :cond_c
-
-    return-void
-
-    :cond_c
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v1
 
-    if-nez v1, :cond_13
+    if-nez v1, :cond_e
 
     return-void
 
-    :cond_13
+    :cond_e
     :try_start_13
     const-string v1, "android.os.ServiceManager"
 
