@@ -16,7 +16,7 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
 
-sh "$MODDIR/refresh_pkglist.sh" "$MODDIR"
+sh "$MODDIR/sync_target_packages.sh" "$MODDIR"
 
 while true; do
   if [ ! -f "$DEX" ] || [ ! -s "$DEX" ]; then
