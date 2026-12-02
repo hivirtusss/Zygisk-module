@@ -289,24 +289,37 @@
 
     move-result v0
 
-    if-eqz v0, :cond_net_ds1
+    if-eqz v0, :cond_ds_sub
 
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v0
 
-    if-eqz v0, :cond_net_ds2
+    if-eqz v0, :cond_ds_mock
 
     goto/16 :cond_197
 
-    :cond_net_ds1
+    :cond_ds_mock
+    const-string p1, "Intercepted getDataState, returning DATA_CONNECTED (2)"
+
+    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+
+    const/4 p1, 0x2
+
+    invoke-static {p1}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+
+    move-result-object p1
+
+    return-object p1
+
+    :cond_ds_sub
     const-string v0, "getDataStateForSubscriber"
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-nez v0, :cond_net_ds2
+    if-nez v0, :cond_ds_slot
 
     const-string v0, "getDataStateForSlot"
 
@@ -314,15 +327,18 @@
 
     move-result v0
 
-    if-eqz v0, :cond_f7b
+    if-eqz v0, :cond_f7c
 
-    :cond_net_ds2
+    :cond_ds_slot
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v0
 
     if-eqz v0, :cond_f7b
 
+    goto/16 :cond_197
+
+    :cond_f7b
     const-string p1, "Intercepted getDataState*, returning DATA_CONNECTED (2)"
 
     invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
@@ -335,7 +351,7 @@
 
     return-object p1
 
-    :cond_f7b
+    :cond_f7c
     const-string v0, "getSimOperatorName"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z

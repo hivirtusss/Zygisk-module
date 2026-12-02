@@ -28,6 +28,8 @@
 
 .field private static sIConnectivityBinderProxy:Landroid/os/IBinder; = null
 
+.field private static sConnectivityHooksApplied:Z = false
+
 .field public static sIamNoRoot:Z = false
 
 .field public static sIamNotDeveloper:Z = false
@@ -1225,7 +1227,41 @@
 
     :cond_b0
     :goto_b0
-    invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyConnectivityHooks()V
+    return-void
+.end method
+
+.method private static scheduleDeferredConnectivityHooks()V
+    .registers 3
+
+    :try_start_0
+    new-instance v0, Ljava/lang/Thread;
+
+    new-instance v1, Lcom/floatingmenu/MenuLoader$24;
+
+    invoke-direct {v1}, Lcom/floatingmenu/MenuLoader$24;-><init>()V
+
+    const-string v2, "zygisk-netmock-hooks"
+
+    invoke-direct {v0, v1, v2}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;Ljava/lang/String;)V
+
+    const/4 v1, 0x1
+
+    invoke-virtual {v0, v1}, Ljava/lang/Thread;->setDaemon(Z)V
+
+    invoke-virtual {v0}, Ljava/lang/Thread;->start()V
+    :try_end_10
+    .catchall {:try_start_0 .. :try_end_10} :catchall_11
+
+    return-void
+
+    :catchall_11
+    move-exception v0
+
+    const-string v1, "ZygiskMenu @Hivirtus"
+
+    const-string v2, "Failed to schedule deferred connectivity hooks"
+
+    invoke-static {v1, v2, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
     return-void
 .end method
@@ -1235,7 +1271,23 @@
 
     const-string v0, "ZygiskMenu @Hivirtus"
 
-    :try_start_2
+    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sConnectivityHooksApplied:Z
+
+    if-eqz v1, :cond_8
+
+    return-void
+
+    :cond_8
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
+
+    move-result v1
+
+    if-nez v1, :cond_12
+
+    return-void
+
+    :cond_12
+    :try_start_12
     const-string v1, "android.os.ServiceManager"
 
     invoke-static {v1}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -1311,8 +1363,12 @@
     const-string v1, "Successfully injected custom connectivity binder proxy."
 
     invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+
+    const/4 v1, 0x1
+
+    sput-boolean v1, Lcom/floatingmenu/MenuLoader;->sConnectivityHooksApplied:Z
     :try_end_42
-    .catchall {:try_start_2 .. :try_end_42} :catchall_44
+    .catchall {:try_start_12 .. :try_end_42} :catchall_44
 
     :cond_44
     return-void
@@ -1320,7 +1376,7 @@
     :catchall_44
     move-exception v1
 
-    const-string v2, "Failed to apply connectivity hooks"
+    const-string v2, "Failed to apply connectivity hooks (ignored)"
 
     invoke-static {v0, v2, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
@@ -5160,6 +5216,8 @@
 
     invoke-static {v1, v2}, Lcom/floatingmenu/MenuLoader;->applyActivityHooks(Ljava/lang/Class;Ljava/lang/Object;)V
 
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->scheduleDeferredConnectivityHooks()V
+
     sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
 
     if-eqz v1, :cond_1df
@@ -6219,6 +6277,8 @@
     invoke-interface {p0}, Landroid/content/SharedPreferences$Editor;->apply()V
 
     :cond_9d
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->scheduleDeferredConnectivityHooks()V
+
     return-void
 .end method
 

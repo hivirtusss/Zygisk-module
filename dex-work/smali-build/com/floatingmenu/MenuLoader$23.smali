@@ -21,10 +21,56 @@
     return-void
 .end method
 
+.method private invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
+    .registers 5
+
+    :try_start_0
+    iget-object v0, p0, Lcom/floatingmenu/MenuLoader$23;->val$realConn:Ljava/lang/Object;
+
+    invoke-virtual {p1, v0, p2}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
+    :try_end_6
+    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_0 .. :try_end_6} :catch_7
+    .catchall {:try_start_0 .. :try_end_6} :catchall_d
+
+    return-object p1
+
+    :catch_7
+    move-exception p1
+
+    invoke-virtual {p1}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
+
+    move-result-object p1
+
+    const-string p2, "ZygiskMenu @Hivirtus"
+
+    const-string v0, "IConnectivity proxy passthrough error"
+
+    invoke-static {p2, v0, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    const/4 p1, 0x0
+
+    return-object p1
+
+    :catchall_d
+    move-exception p1
+
+    const-string p2, "ZygiskMenu @Hivirtus"
+
+    const-string v0, "IConnectivity proxy passthrough error"
+
+    invoke-static {p2, v0, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    const/4 p1, 0x0
+
+    return-object p1
+.end method
+
 
 # virtual methods
 .method public invoke(Ljava/lang/Object;Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
-    .registers 7
+    .registers 6
 
     invoke-virtual {p2}, Ljava/lang/reflect/Method;->getName()Ljava/lang/String;
 
@@ -36,11 +82,18 @@
 
     move-result v0
 
-    const-string v1, "ZygiskMenu @Hivirtus"
-
     if-eqz v0, :cond_15
 
-    sget-object p1, Lcom/floatingmenu/MenuLoader;->sIConnectivityBinderProxy:Landroid/os/IBinder;
+    sget-object v0, Lcom/floatingmenu/MenuLoader;->sIConnectivityBinderProxy:Landroid/os/IBinder;
+
+    if-eqz v0, :cond_10
+
+    return-object v0
+
+    :cond_10
+    invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    move-result-object p1
 
     return-object p1
 
@@ -49,123 +102,87 @@
 
     move-result v0
 
-    if-nez v0, :cond_2d
+    if-nez v0, :cond_1e
 
-    :try_start_19
-    iget-object p1, p0, Lcom/floatingmenu/MenuLoader$23;->val$realConn:Ljava/lang/Object;
-
-    invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+    invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1
-    :try_end_1f
-    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_19 .. :try_end_1f} :catch_20
 
     return-object p1
 
-    :catch_20
-    move-exception p1
+    :cond_1e
+    const-string v0, "ZygiskMenu @Hivirtus"
 
-    invoke-virtual {p1}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
+    :try_start_20
+    const-string v1, "getActiveNetworkInfo"
 
-    move-result-object p1
+    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    throw p1
+    move-result v1
 
-    :cond_2d
-    :try_start_2d
-    const-string v0, "getActiveNetworkInfo"
-
-    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-
-    move-result v0
-
-    if-eqz v0, :cond_40
+    if-eqz v1, :cond_33
 
     const-string p1, "Intercepted getActiveNetworkInfo, returning MOBILE CONNECTED"
 
-    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v0, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
     invoke-static {}, Lcom/floatingmenu/NetMockHooks;->createMockActiveNetworkInfo()Landroid/net/NetworkInfo;
 
     move-result-object p1
 
-    if-eqz p1, :cond_65
+    if-eqz p1, :cond_59
 
     return-object p1
 
-    :cond_40
-    const-string v0, "getNetworkCapabilities"
+    :cond_33
+    const-string v1, "getNetworkCapabilities"
 
-    invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :cond_53
+    if-eqz v1, :cond_46
 
     const-string p1, "Intercepted getNetworkCapabilities, returning CELLULAR"
 
-    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v0, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
     invoke-static {}, Lcom/floatingmenu/NetMockHooks;->createMockNetworkCapabilities()Landroid/net/NetworkCapabilities;
 
     move-result-object p1
 
-    if-eqz p1, :cond_65
+    if-eqz p1, :cond_59
 
     return-object p1
 
-    :cond_53
-    const-string v0, "getNetworkInfo"
+    :cond_46
+    const-string v1, "getNetworkInfo"
 
-    invoke-virtual {v0, p1}, Ljava/lang/String;->startsWith(Ljava/lang/Object;)Z
+    invoke-virtual {v1, p1}, Ljava/lang/String;->startsWith(Ljava/lang/Object;)Z
 
-    move-result v0
+    move-result p1
 
-    if-eqz v0, :cond_65
+    if-eqz p1, :cond_59
 
     const-string p1, "Intercepted getNetworkInfo*, returning MOBILE CONNECTED"
 
-    invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
+    invoke-static {v0, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
     invoke-static {}, Lcom/floatingmenu/NetMockHooks;->createMockActiveNetworkInfo()Landroid/net/NetworkInfo;
 
     move-result-object p1
 
-    if-eqz p1, :cond_65
+    if-eqz p1, :cond_59
 
     return-object p1
+    :try_end_57
+    .catchall {:try_start_20 .. :try_end_57} :catchall_59
 
-    :cond_65
-    iget-object p1, p0, Lcom/floatingmenu/MenuLoader$23;->val$realConn:Ljava/lang/Object;
-
-    invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
-
-    move-result-object p1
-    :try_end_6b
-    .catchall {:try_start_2d .. :try_end_6b} :catchall_6c
-
-    return-object p1
-
-    :catchall_6c
-    move-exception v0
-
-    :try_start_6d
-    iget-object p1, p0, Lcom/floatingmenu/MenuLoader$23;->val$realConn:Ljava/lang/Object;
-
-    invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
-
-    move-result-object p1
-    :try_end_73
-    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_6d .. :try_end_73} :catch_74
-
-    return-object p1
-
-    :catch_74
-    move-exception p1
-
-    invoke-virtual {p1}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
+    :cond_59
+    :catchall_59
+    invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1
 
-    throw p1
+    return-object p1
 .end method

@@ -79,9 +79,13 @@
     :catch_2d
     move-exception p1
 
-    invoke-virtual {p1}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
+    const-string v0, "ZygiskMenu @Hivirtus"
 
-    move-result-object p1
+    const-string v1, "Connectivity binder proxy invoke failed (ignored)"
 
-    throw p1
+    invoke-static {v0, v1, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    const/4 p1, 0x0
+
+    return-object p1
 .end method
