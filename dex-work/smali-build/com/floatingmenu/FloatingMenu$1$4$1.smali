@@ -268,7 +268,7 @@
 
     const/16 v4, 0xb
 
-    if-lt v3, v4, :cond_sim2_c4
+    if-lt v3, v4, :cond_dc
 
     const/16 v1, 0xa
 
@@ -278,22 +278,22 @@
 
     move-result v1
 
-    goto :goto_sim2_c5
+    goto :goto_dd
 
-    :cond_sim2_c4
+    :cond_dc
     const/4 v1, 0x0
 
-    :goto_sim2_c5
+    :goto_dd
     iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
 
     iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
 
     iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
 
-    if-eqz v0, :cond_sim2_done
+    if-eqz v0, :cond_e8
 
     invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
 
-    :cond_sim2_done
+    :cond_e8
     return-void
 .end method

@@ -58,16 +58,15 @@
 
     move-result v2
 
-    if-nez v2, :cond_69
+    if-nez v2, :cond_62
 
-    :goto_27
     const-string v2, "getDefaultDataSubId"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-nez v2, :cond_47
+    if-nez v2, :cond_40
 
     const-string v2, "getDefaultDataSubscriptionId"
 
@@ -75,7 +74,7 @@
 
     move-result v2
 
-    if-nez v2, :cond_47
+    if-nez v2, :cond_40
 
     const-string v2, "getActiveDataSubscriptionId"
 
@@ -83,7 +82,7 @@
 
     move-result v2
 
-    if-nez v2, :cond_47
+    if-nez v2, :cond_40
 
     const-string v2, "getDefaultDataSubIdAsUser"
 
@@ -91,9 +90,9 @@
 
     move-result v2
 
-    if-eqz v2, :cond_69
+    if-eqz v2, :cond_62
 
-    :cond_47
+    :cond_40
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->resolveMockDataSubId()I
 
     move-result v0
@@ -124,24 +123,24 @@
 
     return-object v0
 
-    :cond_69
+    :cond_62
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
-    if-nez v2, :cond_76
+    if-nez v2, :cond_6f
 
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz v2, :cond_72
+    if-eqz v2, :cond_6b
 
-    goto :goto_76
+    goto :goto_6f
 
-    :cond_72
+    :cond_6b
     move-object/from16 v2, p0
 
-    goto/16 :goto_205
+    goto/16 :goto_1fe
 
-    :cond_76
-    :goto_76
+    :cond_6f
+    :goto_6f
     const-string v2, "getActiveSubscriptionInfoList"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
@@ -160,7 +159,7 @@
 
     const/4 v9, 0x0
 
-    if-nez v2, :cond_8f
+    if-nez v2, :cond_88
 
     const-string v2, "getAllSubscriptionInfoList"
 
@@ -168,21 +167,21 @@
 
     move-result v2
 
-    if-eqz v2, :cond_93
+    if-eqz v2, :cond_8c
 
-    :cond_8f
+    :cond_88
     move-object/from16 v2, p0
 
-    goto/16 :goto_214
+    goto/16 :goto_20d
 
-    :cond_93
+    :cond_8c
     const-string v2, "getActiveSubscriptionInfo"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_f7
+    if-eqz v2, :cond_f0
 
     # invokes: Lcom/floatingmenu/MenuLoader;->getSubIdFromArgs([Ljava/lang/Object;)I
     invoke-static/range {p3 .. p3}, Lcom/floatingmenu/MenuLoader;->access$3300([Ljava/lang/Object;)I
@@ -194,54 +193,54 @@
 
     move-result v15
 
-    if-ne v15, v8, :cond_a8
+    if-ne v15, v8, :cond_a1
 
     sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    goto :goto_aa
+    goto :goto_a3
 
-    :cond_a8
+    :cond_a1
     sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
-    :goto_aa
-    if-eqz v10, :cond_72
+    :goto_a3
+    if-eqz v10, :cond_6b
 
-    if-ne v15, v8, :cond_b2
+    if-ne v15, v8, :cond_ab
 
     sget-object v0, Lcom/floatingmenu/MenuLoader;->sSim2Number:Ljava/lang/String;
 
-    :goto_b0
+    :goto_a9
     move-object v12, v0
 
-    goto :goto_b5
+    goto :goto_ae
 
-    :cond_b2
+    :cond_ab
     sget-object v0, Lcom/floatingmenu/MenuLoader;->sSim1Number:Ljava/lang/String;
 
-    goto :goto_b0
+    goto :goto_a9
 
-    :goto_b5
+    :goto_ae
     # invokes: Lcom/floatingmenu/MenuLoader;->getMockSimOperator(I)Ljava/lang/String;
     invoke-static {v15}, Lcom/floatingmenu/MenuLoader;->access$4000(I)Ljava/lang/String;
 
     move-result-object v0
 
-    if-eqz v0, :cond_bf
+    if-eqz v0, :cond_b8
 
     invoke-virtual {v0, v9, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v5
 
-    :cond_bf
+    :cond_b8
     move-object v14, v5
 
-    if-eqz v0, :cond_c6
+    if-eqz v0, :cond_bf
 
     invoke-virtual {v0, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v4
 
-    :cond_c6
+    :cond_bf
     # invokes: Lcom/floatingmenu/MenuLoader;->getMockSimOperatorName(I)Ljava/lang/String;
     invoke-static {v15}, Lcom/floatingmenu/MenuLoader;->access$3900(I)Ljava/lang/String;
 
@@ -290,26 +289,26 @@
 
     return-object v4
 
-    :cond_f7
+    :cond_f0
     const-string v2, "getActiveSubscriptionInfoForSimSlotIndex"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_185
+    if-eqz v2, :cond_17e
 
-    if-eqz v0, :cond_111
+    if-eqz v0, :cond_10a
 
     array-length v2, v0
 
-    if-lez v2, :cond_111
+    if-lez v2, :cond_10a
 
     aget-object v2, v0, v9
 
     instance-of v10, v2, Ljava/lang/Integer;
 
-    if-eqz v10, :cond_111
+    if-eqz v10, :cond_10a
 
     check-cast v2, Ljava/lang/Integer;
 
@@ -317,17 +316,17 @@
 
     move-result v2
 
-    goto :goto_112
+    goto :goto_10b
 
-    :cond_111
+    :cond_10a
     const/4 v2, -0x1
 
-    :goto_112
-    if-nez v2, :cond_14c
+    :goto_10b
+    if-nez v2, :cond_145
 
     sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
-    if-eqz v10, :cond_14c
+    if-eqz v10, :cond_145
 
     sget-object v13, Lcom/floatingmenu/MenuLoader;->sSim1Number:Ljava/lang/String;
 
@@ -336,22 +335,22 @@
 
     move-result-object v0
 
-    if-eqz v0, :cond_124
+    if-eqz v0, :cond_11d
 
     invoke-virtual {v0, v9, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v5
 
-    :cond_124
+    :cond_11d
     move-object v15, v5
 
-    if-eqz v0, :cond_12b
+    if-eqz v0, :cond_124
 
     invoke-virtual {v0, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v4
 
-    :cond_12b
+    :cond_124
     move-object/from16 v16, v4
 
     const/4 v11, 0x1
@@ -386,12 +385,12 @@
 
     return-object v0
 
-    :cond_14c
-    if-ne v2, v8, :cond_72
+    :cond_145
+    if-ne v2, v8, :cond_6b
 
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz v2, :cond_72
+    if-eqz v2, :cond_6b
 
     sget-object v12, Lcom/floatingmenu/MenuLoader;->sSim2Number:Ljava/lang/String;
 
@@ -400,22 +399,22 @@
 
     move-result-object v0
 
-    if-eqz v0, :cond_15e
+    if-eqz v0, :cond_157
 
     invoke-virtual {v0, v9, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v5
 
-    :cond_15e
+    :cond_157
     move-object v14, v5
 
-    if-eqz v0, :cond_165
+    if-eqz v0, :cond_15e
 
     invoke-virtual {v0, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v4
 
-    :cond_165
+    :cond_15e
     move-object v15, v4
 
     const/4 v10, 0x2
@@ -450,24 +449,24 @@
 
     return-object v0
 
-    :cond_185
+    :cond_17e
     const-string v2, "getActiveSubscriptionInfoCount"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_1b1
+    if-eqz v2, :cond_1aa
 
     sget-boolean v0, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz v2, :cond_195
+    if-eqz v2, :cond_18e
 
     add-int/lit8 v0, v0, 0x1
 
-    :cond_195
+    :cond_18e
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -492,14 +491,14 @@
 
     return-object v0
 
-    :cond_1b1
+    :cond_1aa
     const-string v2, "getActiveSubIdList"
 
     invoke-virtual {v2, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_72
+    if-eqz v2, :cond_6b
 
     new-instance v0, Ljava/util/ArrayList;
 
@@ -507,7 +506,7 @@
 
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
-    if-eqz v2, :cond_1c9
+    if-eqz v2, :cond_1c2
 
     invoke-static {v8}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
 
@@ -515,10 +514,10 @@
 
     invoke-virtual {v0, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    :cond_1c9
+    :cond_1c2
     sget-boolean v2, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz v2, :cond_1d5
+    if-eqz v2, :cond_1ce
 
     const/4 v2, 0x2
 
@@ -528,19 +527,19 @@
 
     invoke-virtual {v0, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    :cond_1d5
+    :cond_1ce
     invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
 
     move-result v2
 
     new-array v2, v2, [I
 
-    :goto_1db
+    :goto_1d4
     invoke-virtual {v0}, Ljava/util/ArrayList;->size()I
 
     move-result v4
 
-    if-ge v9, v4, :cond_1f0
+    if-ge v9, v4, :cond_1e9
 
     invoke-virtual {v0, v9}, Ljava/util/ArrayList;->get(I)Ljava/lang/Object;
 
@@ -556,9 +555,9 @@
 
     add-int/lit8 v9, v9, 0x1
 
-    goto :goto_1db
+    goto :goto_1d4
 
-    :cond_1f0
+    :cond_1e9
     new-instance v0, Ljava/lang/StringBuilder;
 
     invoke-direct {v0, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -577,8 +576,8 @@
 
     return-object v2
 
-    :goto_205
-    :try_start_205
+    :goto_1fe
+    :try_start_1fe
     iget-object v1, v2, Lcom/floatingmenu/MenuLoader$18;->val$realSub:Ljava/lang/Object;
 
     move-object/from16 v3, p2
@@ -586,12 +585,12 @@
     invoke-virtual {v3, v1, v0}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object v0
-    :try_end_20d
-    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_205 .. :try_end_20d} :catch_20e
+    :try_end_206
+    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_1fe .. :try_end_206} :catch_207
 
     return-object v0
 
-    :catch_20e
+    :catch_207
     move-exception v0
 
     invoke-virtual {v0}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
@@ -600,14 +599,14 @@
 
     throw v0
 
-    :goto_214
+    :goto_20d
     new-instance v0, Ljava/util/ArrayList;
 
     invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
 
     sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
-    if-eqz v10, :cond_246
+    if-eqz v10, :cond_23f
 
     sget-object v13, Lcom/floatingmenu/MenuLoader;->sSim1Number:Ljava/lang/String;
 
@@ -616,7 +615,7 @@
 
     move-result-object v10
 
-    if-eqz v10, :cond_22b
+    if-eqz v10, :cond_224
 
     invoke-virtual {v10, v9, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
@@ -624,13 +623,13 @@
 
     move-object v15, v11
 
-    goto :goto_22c
+    goto :goto_225
 
-    :cond_22b
+    :cond_224
     move-object v15, v5
 
-    :goto_22c
-    if-eqz v10, :cond_235
+    :goto_225
+    if-eqz v10, :cond_22e
 
     invoke-virtual {v10, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
@@ -638,12 +637,12 @@
 
     move-object/from16 v16, v10
 
-    goto :goto_237
+    goto :goto_230
 
-    :cond_235
+    :cond_22e
     move-object/from16 v16, v4
 
-    :goto_237
+    :goto_230
     const/4 v11, 0x1
 
     const/4 v12, 0x0
@@ -658,14 +657,14 @@
 
     move-result-object v10
 
-    if-eqz v10, :cond_246
+    if-eqz v10, :cond_23f
 
     invoke-virtual {v0, v10}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    :cond_246
+    :cond_23f
     sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz v10, :cond_26e
+    if-eqz v10, :cond_267
 
     sget-object v13, Lcom/floatingmenu/MenuLoader;->sSim2Number:Ljava/lang/String;
 
@@ -674,22 +673,22 @@
 
     move-result-object v10
 
-    if-eqz v10, :cond_256
+    if-eqz v10, :cond_24f
 
     invoke-virtual {v10, v9, v7}, Ljava/lang/String;->substring(II)Ljava/lang/String;
 
     move-result-object v5
 
-    :cond_256
+    :cond_24f
     move-object v15, v5
 
-    if-eqz v10, :cond_25d
+    if-eqz v10, :cond_256
 
     invoke-virtual {v10, v7}, Ljava/lang/String;->substring(I)Ljava/lang/String;
 
     move-result-object v4
 
-    :cond_25d
+    :cond_256
     move-object/from16 v16, v4
 
     const/4 v11, 0x2
@@ -706,11 +705,11 @@
 
     move-result-object v4
 
-    if-eqz v4, :cond_26e
+    if-eqz v4, :cond_267
 
     invoke-virtual {v0, v4}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
 
-    :cond_26e
+    :cond_267
     new-instance v4, Ljava/lang/StringBuilder;
 
     invoke-direct {v4, v6}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V

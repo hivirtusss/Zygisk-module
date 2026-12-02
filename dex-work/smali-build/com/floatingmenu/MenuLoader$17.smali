@@ -100,7 +100,7 @@
 
     move-result v0
 
-    if-nez v0, :cond_1c8
+    if-nez v0, :cond_206
 
     const-string v0, "getSimStateForSlotIndex"
 
@@ -110,7 +110,7 @@
 
     if-eqz v0, :cond_55
 
-    goto/16 :goto_1c8
+    goto/16 :goto_206
 
     :cond_55
     const-string v0, "getPhoneCount"
@@ -119,7 +119,7 @@
 
     move-result v0
 
-    if-nez v0, :cond_1a4
+    if-nez v0, :cond_1e2
 
     const-string v0, "getActiveModemCount"
 
@@ -127,7 +127,7 @@
 
     move-result v0
 
-    if-nez v0, :cond_1a4
+    if-nez v0, :cond_1e2
 
     const-string v0, "getSimCount"
 
@@ -137,7 +137,7 @@
 
     if-eqz v0, :cond_6f
 
-    goto/16 :goto_1a4
+    goto/16 :goto_1e2
 
     :cond_6f
     const-string v0, "getSimCountryIso"
@@ -289,17 +289,17 @@
 
     move-result v0
 
-    if-eqz v0, :cond_ds_sub
+    if-eqz v0, :cond_112
 
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v0
 
-    if-eqz v0, :cond_ds_mock
+    if-eqz v0, :cond_107
 
-    goto/16 :cond_197
+    goto/16 :goto_1d5
 
-    :cond_ds_mock
+    :cond_107
     const-string p1, "Intercepted getDataState, returning DATA_CONNECTED (2)"
 
     invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
@@ -312,14 +312,14 @@
 
     return-object p1
 
-    :cond_ds_sub
+    :cond_112
     const-string v0, "getDataStateForSubscriber"
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v0
 
-    if-nez v0, :cond_ds_slot
+    if-nez v0, :cond_122
 
     const-string v0, "getDataStateForSlot"
 
@@ -327,18 +327,18 @@
 
     move-result v0
 
-    if-eqz v0, :cond_f7c
+    if-eqz v0, :cond_135
 
-    :cond_ds_slot
+    :cond_122
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v0
 
-    if-eqz v0, :cond_f7b
+    if-eqz v0, :cond_12a
 
-    goto/16 :cond_197
+    goto/16 :goto_1d5
 
-    :cond_f7b
+    :cond_12a
     const-string p1, "Intercepted getDataState*, returning DATA_CONNECTED (2)"
 
     invoke-static {v1, p1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
@@ -351,7 +351,7 @@
 
     return-object p1
 
-    :cond_f7c
+    :cond_135
     const-string v0, "getSimOperatorName"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
@@ -360,7 +360,7 @@
 
     const-string v4, ", returning: "
 
-    if-eqz v0, :cond_131
+    if-eqz v0, :cond_16f
 
     # invokes: Lcom/floatingmenu/MenuLoader;->getSubIdFromArgs([Ljava/lang/Object;)I
     invoke-static {p3}, Lcom/floatingmenu/MenuLoader;->access$3300([Ljava/lang/Object;)I
@@ -377,19 +377,19 @@
 
     move-result-object v5
 
-    if-eqz v5, :cond_197
+    if-eqz v5, :cond_1d5
 
     invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-nez v6, :cond_197
+    if-nez v6, :cond_1d5
 
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    :goto_11a
+    :goto_158
     invoke-virtual {p2, p1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {p2, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
@@ -408,14 +408,14 @@
 
     return-object v5
 
-    :cond_131
+    :cond_16f
     const-string v0, "getSimOperator"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_153
+    if-eqz v0, :cond_191
 
     # invokes: Lcom/floatingmenu/MenuLoader;->getSubIdFromArgs([Ljava/lang/Object;)I
     invoke-static {p3}, Lcom/floatingmenu/MenuLoader;->access$3300([Ljava/lang/Object;)I
@@ -432,28 +432,28 @@
 
     move-result-object v5
 
-    if-eqz v5, :cond_197
+    if-eqz v5, :cond_1d5
 
     invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-nez v6, :cond_197
+    if-nez v6, :cond_1d5
 
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    goto :goto_11a
+    goto :goto_158
 
-    :cond_153
+    :cond_191
     const-string v0, "getNetworkOperatorName"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_175
+    if-eqz v0, :cond_1b3
 
     # invokes: Lcom/floatingmenu/MenuLoader;->getSubIdFromArgs([Ljava/lang/Object;)I
     invoke-static {p3}, Lcom/floatingmenu/MenuLoader;->access$3300([Ljava/lang/Object;)I
@@ -470,28 +470,28 @@
 
     move-result-object v5
 
-    if-eqz v5, :cond_197
+    if-eqz v5, :cond_1d5
 
     invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-nez v6, :cond_197
+    if-nez v6, :cond_1d5
 
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    goto :goto_11a
+    goto :goto_158
 
-    :cond_175
+    :cond_1b3
     const-string v0, "getNetworkOperator"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_197
+    if-eqz v0, :cond_1d5
 
     # invokes: Lcom/floatingmenu/MenuLoader;->getSubIdFromArgs([Ljava/lang/Object;)I
     invoke-static {p3}, Lcom/floatingmenu/MenuLoader;->access$3300([Ljava/lang/Object;)I
@@ -508,33 +508,34 @@
 
     move-result-object v5
 
-    if-eqz v5, :cond_197
+    if-eqz v5, :cond_1d5
 
     invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
 
     move-result v6
 
-    if-nez v6, :cond_197
+    if-nez v6, :cond_1d5
 
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
 
-    goto :goto_11a
+    goto :goto_158
 
-    :cond_197
-    :try_start_197
+    :cond_1d5
+    :goto_1d5
+    :try_start_1d5
     iget-object p1, p0, Lcom/floatingmenu/MenuLoader$17;->val$realPhone:Ljava/lang/Object;
 
     invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1
-    :try_end_19d
-    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_197 .. :try_end_19d} :catch_19e
+    :try_end_1db
+    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_1d5 .. :try_end_1db} :catch_1dc
 
     return-object p1
 
-    :catch_19e
+    :catch_1dc
     move-exception p1
 
     invoke-virtual {p1}, Ljava/lang/reflect/InvocationTargetException;->getTargetException()Ljava/lang/Throwable;
@@ -543,17 +544,17 @@
 
     throw p1
 
-    :cond_1a4
-    :goto_1a4
+    :cond_1e2
+    :goto_1e2
     sget-boolean p2, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
     sget-boolean p3, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz p3, :cond_1ac
+    if-eqz p3, :cond_1ea
 
     add-int/lit8 p2, p2, 0x1
 
-    :cond_1ac
+    :cond_1ea
     new-instance p3, Ljava/lang/StringBuilder;
 
     invoke-direct {p3, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V
@@ -578,8 +579,8 @@
 
     return-object p1
 
-    :cond_1c8
-    :goto_1c8
+    :cond_206
+    :goto_206
     new-instance p2, Ljava/lang/StringBuilder;
 
     invoke-direct {p2, v3}, Ljava/lang/StringBuilder;-><init>(Ljava/lang/String;)V

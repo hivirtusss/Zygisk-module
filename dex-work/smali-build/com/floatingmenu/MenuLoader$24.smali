@@ -23,22 +23,11 @@
     const-string v0, "ZygiskMenu @Hivirtus"
 
     :try_start_2
-    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-nez v1, :cond_10
-
-    const-string v1, "Deferred connectivity hooks skipped (not a target package)"
-
-    invoke-static {v0, v1}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-
-    return-void
-
-    :cond_10
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v1
 
-    if-nez v1, :cond_1c
+    if-nez v1, :cond_10
 
     const-string v1, "Deferred connectivity hooks skipped (net mock off)"
 
@@ -46,7 +35,7 @@
 
     return-void
 
-    :cond_1c
+    :cond_10
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyConnectivityHooks()V
     :try_end_13
     .catchall {:try_start_2 .. :try_end_13} :catchall_14

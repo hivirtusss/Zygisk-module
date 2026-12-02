@@ -1093,7 +1093,7 @@
 
     const-string v9, "in"
 
-    if-eqz v2, :cond_162
+    if-eqz v2, :cond_16e
 
     invoke-static {}, Lcom/floatingmenu/VercelPoller;->readConfigJson()Ljava/lang/String;
 
@@ -1244,20 +1244,20 @@
 
     return-object v0
 
-    :cond_162
+    :cond_16e
     const-string v2, "SET_SIM_SETTINGS"
 
     invoke-virtual {v2, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_204
+    if-eqz v2, :cond_221
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_203
+    if-eqz v1, :cond_220
 
     invoke-virtual {v0, v4, v12}, Ljava/lang/String;->split(Ljava/lang/String;I)[Ljava/lang/String;
 
@@ -1267,127 +1267,127 @@
 
     const-string v2, "false"
 
-    if-le v1, v5, :cond_17c
+    if-le v1, v5, :cond_188
 
     aget-object v1, v0, v5
 
-    goto :goto_17d
+    goto :goto_189
 
-    :cond_17c
+    :cond_188
     move-object v1, v2
 
-    :goto_17d
+    :goto_189
     array-length v4, v0
 
     const-string v5, "jio"
 
-    if-le v4, v6, :cond_187
+    if-le v4, v6, :cond_193
 
     aget-object v4, v0, v6
 
     move-object/from16 v21, v4
 
-    goto :goto_189
+    goto :goto_195
 
-    :cond_187
+    :cond_193
     move-object/from16 v21, v5
 
-    :goto_189
+    :goto_195
     array-length v4, v0
 
     const/4 v6, 0x3
 
-    if-le v4, v6, :cond_192
+    if-le v4, v6, :cond_19e
 
     aget-object v4, v0, v6
 
     move-object/from16 v22, v4
 
-    goto :goto_194
+    goto :goto_1a0
 
-    :cond_192
+    :cond_19e
     move-object/from16 v22, v7
 
-    :goto_194
+    :goto_1a0
     array-length v4, v0
 
     const/4 v6, 0x4
 
-    if-le v4, v6, :cond_19b
+    if-le v4, v6, :cond_1a7
 
     aget-object v4, v0, v6
 
-    goto :goto_19c
+    goto :goto_1a8
 
-    :cond_19b
+    :cond_1a7
     move-object v4, v2
 
-    :goto_19c
+    :goto_1a8
     array-length v6, v0
 
     const/4 v8, 0x5
 
-    if-le v6, v8, :cond_1a2
+    if-le v6, v8, :cond_1ae
 
     aget-object v5, v0, v8
 
-    :cond_1a2
+    :cond_1ae
     move-object/from16 v24, v5
 
     array-length v5, v0
 
     const/4 v6, 0x6
 
-    if-le v5, v6, :cond_1aa
+    if-le v5, v6, :cond_1b6
 
     aget-object v7, v0, v6
 
-    :cond_1aa
+    :cond_1b6
     move-object/from16 v25, v7
 
     array-length v5, v0
 
     const/4 v6, 0x7
 
-    if-le v5, v6, :cond_1b2
+    if-le v5, v6, :cond_1be
 
     aget-object v9, v0, v6
 
-    :cond_1b2
+    :cond_1be
     move-object/from16 v26, v9
 
     array-length v5, v0
 
     const/16 v6, 0x8
 
-    if-le v5, v6, :cond_1be
+    if-le v5, v6, :cond_1ca
 
     const/16 v5, 0x8
 
     aget-object v5, v0, v5
 
-    goto :goto_1bf
+    goto :goto_1cb
 
-    :cond_1be
+    :cond_1ca
     move-object v5, v2
 
-    :goto_1bf
+    :goto_1cb
     array-length v6, v0
 
     const/16 v7, 0x9
 
-    if-le v6, v7, :cond_1c8
+    if-le v6, v7, :cond_1d4
 
     const/16 v2, 0x9
 
     aget-object v2, v0, v2
 
-    :cond_1c8
+    :cond_1d4
     array-length v6, v0
 
     const/16 v7, 0xb
 
-    if-le v6, v7, :cond_net1
+    if-le v6, v7, :cond_1e5
 
     const/16 v6, 0xa
 
@@ -1401,12 +1401,12 @@
 
     sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
 
-    :cond_net1
+    :cond_1e5
     array-length v6, v0
 
     const/16 v7, 0xc
 
-    if-le v6, v7, :cond_1d9
+    if-le v6, v7, :cond_1f6
 
     const/16 v6, 0xb
 
@@ -1420,7 +1420,7 @@
 
     sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
 
-    :cond_1d9
+    :cond_1f6
     invoke-static {}, Lcom/floatingmenu/VercelPoller;->readConfigJson()Ljava/lang/String;
 
     move-result-object v0
@@ -1463,17 +1463,17 @@
 
     return-object v14
 
-    :cond_203
+    :cond_220
     return-object v13
 
-    :cond_204
+    :cond_221
     const-string v2, "GET_DEVICE_ID"
 
     invoke-virtual {v2, v8}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v2
 
-    if-eqz v2, :cond_239
+    if-eqz v2, :cond_256
 
     new-instance v0, Ljava/io/File;
 
@@ -1485,9 +1485,9 @@
 
     move-result v1
 
-    if-nez v1, :cond_22e
+    if-nez v1, :cond_24b
 
-    :try_start_219
+    :try_start_236
     invoke-static {}, Ljava/util/UUID;->randomUUID()Ljava/util/UUID;
 
     move-result-object v1
@@ -1503,35 +1503,35 @@
     invoke-virtual {v2, v1}, Ljava/io/Writer;->write(Ljava/lang/String;)V
 
     invoke-virtual {v2}, Ljava/io/Writer;->close()V
-    :try_end_22c
-    .catchall {:try_start_219 .. :try_end_22c} :catchall_22d
+    :try_end_249
+    .catchall {:try_start_236 .. :try_end_249} :catchall_24a
 
-    goto :goto_22e
+    goto :goto_24b
 
-    :catchall_22d
+    :catchall_24a
     nop
 
-    :cond_22e
-    :goto_22e
+    :cond_24b
+    :goto_24b
     invoke-static {v0}, Lcom/floatingmenu/VercelPoller;->readFileToString(Ljava/io/File;)Ljava/lang/String;
 
     move-result-object v0
 
-    if-eqz v0, :cond_238
+    if-eqz v0, :cond_255
 
     invoke-virtual {v0}, Ljava/lang/String;->trim()Ljava/lang/String;
 
     move-result-object v7
 
-    :cond_238
+    :cond_255
     return-object v7
 
-    :cond_239
+    :cond_256
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_24f
+    if-eqz v1, :cond_26c
 
     invoke-virtual {v0, v4, v6}, Ljava/lang/String;->split(Ljava/lang/String;I)[Ljava/lang/String;
 
@@ -1539,7 +1539,7 @@
 
     array-length v1, v0
 
-    if-ne v1, v6, :cond_24f
+    if-ne v1, v6, :cond_26c
 
     const/4 v1, 0x0
 
@@ -1551,7 +1551,7 @@
 
     return-object v14
 
-    :cond_24f
+    :cond_26c
     return-object v13
 .end method
 
@@ -3378,7 +3378,7 @@
     :catchall_1b
     move-exception v0
 
-    goto/16 :goto_106
+    goto/16 :goto_10a
 
     :cond_1e
     :goto_1e
@@ -3564,7 +3564,7 @@
 
     invoke-virtual {v1, v5}, Ljava/lang/Runtime;->exec([Ljava/lang/String;)Ljava/lang/Process;
 
-    if-eqz v3, :cond_10d
+    if-eqz v3, :cond_111
 
     invoke-static {}, Ljava/lang/Runtime;->getRuntime()Ljava/lang/Runtime;
 
@@ -3585,20 +3585,20 @@
     aput-object v0, v2, v7
 
     invoke-virtual {v1, v2}, Ljava/lang/Runtime;->exec([Ljava/lang/String;)Ljava/lang/Process;
-    :try_end_105
-    .catchall {:try_start_4 .. :try_end_105} :catchall_1b
+    :try_end_109
+    .catchall {:try_start_4 .. :try_end_109} :catchall_1b
 
-    goto :goto_10d
+    goto :goto_111
 
-    :goto_106
+    :goto_10a
     const-string v1, "ZygiskMenuPoller"
 
     const-string v2, "Failed to write config.json: "
 
     invoke-static {v1, v2, v0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    :cond_10d
-    :goto_10d
+    :cond_111
+    :goto_111
     return-void
 .end method
 

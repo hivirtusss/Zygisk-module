@@ -1436,13 +1436,7 @@
 
     move-object v5, p5
 
-    const/4 p0, 0x0
-
-    sget-boolean v9, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
-
-    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
+    invoke-static/range {v0 .. v8}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Z
 
     move-result p0
 
@@ -1470,13 +1464,7 @@
 
     move-object v6, p6
 
-    const/4 p0, 0x0
-
-    sget-boolean v9, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
-
-    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
+    invoke-static/range {v0 .. v8}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Z
 
     move-result p0
 
@@ -1504,13 +1492,7 @@
 
     move/from16 v7, p7
 
-    const/4 p0, 0x0
-
-    sget-boolean v9, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
-
-    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
+    invoke-static/range {v0 .. v8}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Z
 
     move-result v0
 
@@ -1518,45 +1500,7 @@
 .end method
 
 .method public static saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Z
-    .registers 11
-
-    const/4 p7, 0x0
-
-    move v0, p0
-
-    move-object v1, p1
-
-    move-object p0, p2
-
-    move p1, p3
-
-    move-object p2, p4
-
-    move-object p3, p5
-
-    move-object p4, p6
-
-    move/from16 p5, p7
-
-    move/from16 p6, p8
-
-    sget-boolean v9, Lcom/floatingmenu/MenuLoader;->sSim1NetMock:Z
-
-    sget-boolean v10, Lcom/floatingmenu/MenuLoader;->sSim2NetMock:Z
-
-    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
-
-    move-result v0
-
-    return v0
-.end method
-
-.method public static saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
-    .registers 18
-
-    move/from16 v11, p10
-
-    move/from16 v12, p9
+    .registers 15
 
     const-string v0, "UTF-8"
 
@@ -1564,7 +1508,7 @@
 
     const-string v2, "SET_SIM_SETTINGS|"
 
-    invoke-static/range {p0 .. p10}, Lcom/floatingmenu/MenuLoader;->updateMockSimSettingsEx3(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)V
+    invoke-static/range {p0 .. p8}, Lcom/floatingmenu/MenuLoader;->updateMockSimSettingsEx2(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
 
     const/4 v3, 0x0
 
@@ -1573,7 +1517,7 @@
 
     invoke-direct {v4}, Landroid/net/LocalSocket;-><init>()V
     :try_end_f
-    .catchall {:try_start_a .. :try_end_f} :catchall_92
+    .catchall {:try_start_a .. :try_end_f} :catchall_8c
 
     :try_start_f
     new-instance v3, Landroid/net/LocalSocketAddress;
@@ -1630,14 +1574,6 @@
 
     invoke-virtual {v5, p8}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
 
-    invoke-virtual {v5, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v5, v12}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v5, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v5, v11}, Ljava/lang/StringBuilder;->append(Z)Ljava/lang/StringBuilder;
-
     const-string p0, "\n"
 
     invoke-virtual {v5, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
@@ -1675,62 +1611,62 @@
     invoke-virtual {p1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result p0
-    :try_end_8b
-    .catchall {:try_start_f .. :try_end_8b} :catchall_8f
+    :try_end_85
+    .catchall {:try_start_f .. :try_end_85} :catchall_89
 
-    :try_start_8b
+    :try_start_85
     invoke-virtual {v4}, Landroid/net/LocalSocket;->close()V
-    :try_end_8e
-    .catchall {:try_start_8b .. :try_end_8e} :catchall_8e
+    :try_end_88
+    .catchall {:try_start_85 .. :try_end_88} :catchall_88
 
-    :catchall_8e
+    :catchall_88
     return p0
 
-    :catchall_8f
+    :catchall_89
     move-exception p0
 
     move-object v3, v4
 
-    goto :goto_93
+    goto :goto_8d
 
-    :catchall_92
+    :catchall_8c
     move-exception p0
 
-    :goto_93
-    :try_start_93
+    :goto_8d
+    :try_start_8d
     const-string p1, "zygisk_floating_menu"
 
     const-string p2, "Error saving SIM settings via socket"
 
     invoke-static {p1, p2, p0}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
-    :try_end_9a
-    .catchall {:try_start_93 .. :try_end_9a} :catchall_a1
+    :try_end_94
+    .catchall {:try_start_8d .. :try_end_94} :catchall_9b
 
-    if-eqz v3, :cond_9f
+    if-eqz v3, :cond_99
 
-    :try_start_9c
+    :try_start_96
     invoke-virtual {v3}, Landroid/net/LocalSocket;->close()V
-    :try_end_9f
-    .catchall {:try_start_9c .. :try_end_9f} :catchall_9f
+    :try_end_99
+    .catchall {:try_start_96 .. :try_end_99} :catchall_99
 
-    :catchall_9f
-    :cond_9f
+    :catchall_99
+    :cond_99
     const/4 p0, 0x0
 
     return p0
 
-    :catchall_a1
+    :catchall_9b
     move-exception p0
 
-    if-eqz v3, :cond_a7
+    if-eqz v3, :cond_a1
 
-    :try_start_a4
+    :try_start_9e
     invoke-virtual {v3}, Landroid/net/LocalSocket;->close()V
-    :try_end_a7
-    .catchall {:try_start_a4 .. :try_end_a7} :catchall_a7
+    :try_end_a1
+    .catchall {:try_start_9e .. :try_end_a1} :catchall_a1
 
-    :catchall_a7
-    :cond_a7
+    :catchall_a1
+    :cond_a1
     throw p0
 .end method
 

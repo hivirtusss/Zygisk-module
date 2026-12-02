@@ -15,10 +15,6 @@
 
 .field final synthetic val$iamNotDev:Z
 
-.field final synthetic val$sim1Net:Z
-
-.field final synthetic val$sim2Net:Z
-
 .field final synthetic val$s1e:Z
 
 .field final synthetic val$s1n:Ljava/lang/String;
@@ -30,6 +26,10 @@
 .field final synthetic val$s2n:Ljava/lang/String;
 
 .field final synthetic val$s2p:Ljava/lang/String;
+
+.field final synthetic val$sim1Net:Z
+
+.field final synthetic val$sim2Net:Z
 
 
 # direct methods

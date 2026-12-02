@@ -36,9 +36,9 @@
 
     move-result p1
 
-    if-eqz p1, :cond_26
+    if-eqz p1, :cond_21
 
-    :try_start_11
+    :try_start_c
     const-string p1, "android.net.IConnectivityManager"
 
     invoke-static {p1}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -50,12 +50,12 @@
     invoke-static {v0, p1}, Lcom/floatingmenu/NetMockHooks;->createIConnectivityProxy(Landroid/os/IBinder;Ljava/lang/Class;)Ljava/lang/Object;
 
     move-result-object p1
-    :try_end_1d
-    .catchall {:try_start_11 .. :try_end_1d} :catchall_1e
+    :try_end_18
+    .catchall {:try_start_c .. :try_end_18} :catchall_19
 
     return-object p1
 
-    :catchall_1e
+    :catchall_19
     move-exception p1
 
     const-string v0, "ZygiskMenu @Hivirtus"
@@ -64,19 +64,19 @@
 
     invoke-static {v0, v1, p1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    :cond_26
-    :try_start_26
+    :cond_21
+    :try_start_21
     iget-object p1, p0, Lcom/floatingmenu/MenuLoader$22;->val$originalConnBinder:Landroid/os/IBinder;
 
     invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1
-    :try_end_2c
-    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_26 .. :try_end_2c} :catch_2d
+    :try_end_27
+    .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_21 .. :try_end_27} :catch_28
 
     return-object p1
 
-    :catch_2d
+    :catch_28
     move-exception p1
 
     const-string v0, "ZygiskMenu @Hivirtus"

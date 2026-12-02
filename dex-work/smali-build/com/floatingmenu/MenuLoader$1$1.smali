@@ -189,16 +189,6 @@
 
     move-result-object v0
 
-    invoke-virtual {p1}, Landroid/app/Activity;->getPackageName()Ljava/lang/String;
-
-    move-result-object v1
-
-    invoke-static {v1}, Lcom/floatingmenu/MenuLoader;->access$2100(Ljava/lang/String;)Z
-
-    move-result v1
-
-    if-eqz v1, :cond_48
-
     invoke-static {p1}, Lcom/floatingmenu/FloatingMenu;->show(Landroid/app/Activity;)V
 
     :cond_48

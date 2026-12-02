@@ -141,12 +141,12 @@
     const/16 v1, 0x10
 
     invoke-virtual {v0, v1}, Landroid/net/NetworkCapabilities;->addCapability(I)Z
-    :try_end_12
-    .catchall {:try_start_0 .. :try_end_12} :catchall_13
+    :try_end_13
+    .catchall {:try_start_0 .. :try_end_13} :catchall_14
 
     return-object v0
 
-    :catchall_13
+    :catchall_14
     const/4 v0, 0x0
 
     return-object v0

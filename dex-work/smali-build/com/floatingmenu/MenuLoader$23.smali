@@ -32,7 +32,7 @@
     move-result-object p1
     :try_end_6
     .catch Ljava/lang/reflect/InvocationTargetException; {:try_start_0 .. :try_end_6} :catch_7
-    .catchall {:try_start_0 .. :try_end_6} :catchall_d
+    .catchall {:try_start_0 .. :try_end_6} :catchall_15
 
     return-object p1
 
@@ -53,7 +53,7 @@
 
     return-object p1
 
-    :catchall_d
+    :catchall_15
     move-exception p1
 
     const-string p2, "ZygiskMenu @Hivirtus"
@@ -82,27 +82,27 @@
 
     move-result v0
 
-    if-eqz v0, :cond_15
+    if-eqz v0, :cond_16
 
     sget-object v0, Lcom/floatingmenu/MenuLoader;->sIConnectivityBinderProxy:Landroid/os/IBinder;
 
-    if-eqz v0, :cond_10
+    if-eqz v0, :cond_11
 
     return-object v0
 
-    :cond_10
+    :cond_11
     invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1
 
     return-object p1
 
-    :cond_15
+    :cond_16
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
 
     move-result v0
 
-    if-nez v0, :cond_1e
+    if-nez v0, :cond_21
 
     invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
 
@@ -110,17 +110,17 @@
 
     return-object p1
 
-    :cond_1e
+    :cond_21
     const-string v0, "ZygiskMenu @Hivirtus"
 
-    :try_start_20
+    :try_start_23
     const-string v1, "getActiveNetworkInfo"
 
     invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_33
+    if-eqz v1, :cond_37
 
     const-string p1, "Intercepted getActiveNetworkInfo, returning MOBILE CONNECTED"
 
@@ -130,18 +130,18 @@
 
     move-result-object p1
 
-    if-eqz p1, :cond_59
+    if-eqz p1, :cond_5f
 
     return-object p1
 
-    :cond_33
+    :cond_37
     const-string v1, "getNetworkCapabilities"
 
     invoke-virtual {v1, p1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_46
+    if-eqz v1, :cond_4b
 
     const-string p1, "Intercepted getNetworkCapabilities, returning CELLULAR"
 
@@ -151,18 +151,18 @@
 
     move-result-object p1
 
-    if-eqz p1, :cond_59
+    if-eqz p1, :cond_5f
 
     return-object p1
 
-    :cond_46
+    :cond_4b
     const-string v1, "getNetworkInfo"
 
     invoke-virtual {v1, p1}, Ljava/lang/String;->startsWith(Ljava/lang/Object;)Z
 
     move-result p1
 
-    if-eqz p1, :cond_59
+    if-eqz p1, :cond_5f
 
     const-string p1, "Intercepted getNetworkInfo*, returning MOBILE CONNECTED"
 
@@ -172,14 +172,14 @@
 
     move-result-object p1
 
-    if-eqz p1, :cond_59
+    if-eqz p1, :cond_5f
 
     return-object p1
-    :try_end_57
-    .catchall {:try_start_20 .. :try_end_57} :catchall_59
+    :try_end_5f
+    .catchall {:try_start_23 .. :try_end_5f} :catchall_5f
 
-    :cond_59
-    :catchall_59
+    :catchall_5f
+    :cond_5f
     invoke-direct {p0, p2, p3}, Lcom/floatingmenu/MenuLoader$23;->invokeReal(Ljava/lang/reflect/Method;[Ljava/lang/Object;)Ljava/lang/Object;
 
     move-result-object p1

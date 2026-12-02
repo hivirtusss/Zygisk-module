@@ -165,7 +165,7 @@
 
     invoke-static {v10, v4}, Lcom/floatingmenu/a;->f(Landroid/widget/FrameLayout;Landroid/graphics/drawable/GradientDrawable;)V
     :try_end_8a
-    .catch Ljava/lang/Exception; {:try_start_a .. :try_end_8a} :catch_c68
+    .catch Ljava/lang/Exception; {:try_start_a .. :try_end_8a} :catch_c91
 
     const/4 v4, 0x0
 
@@ -1123,7 +1123,7 @@
 
     iget-object v13, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
     :try_end_483
-    .catch Ljava/lang/Exception; {:try_start_bf .. :try_end_483} :catch_c68
+    .catch Ljava/lang/Exception; {:try_start_bf .. :try_end_483} :catch_c91
 
     move-object/from16 v41, v14
 
@@ -1204,12 +1204,12 @@
 
     iput v13, v9, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
     :try_end_4d3
-    .catch Ljava/lang/Exception; {:try_start_487 .. :try_end_4d3} :catch_c62
+    .catch Ljava/lang/Exception; {:try_start_487 .. :try_end_4d3} :catch_c8b
 
     :try_start_4d3
     invoke-static {v12, v9}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
     :try_end_4d6
-    .catch Ljava/lang/Exception; {:try_start_4d3 .. :try_end_4d6} :catch_c65
+    .catch Ljava/lang/Exception; {:try_start_4d3 .. :try_end_4d6} :catch_c8e
 
     :try_start_4d6
     invoke-virtual {v10, v12}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
@@ -1327,12 +1327,12 @@
 
     invoke-virtual {v9, v1}, Landroid/widget/TextView;->setHintTextColor(I)V
     :try_end_55a
-    .catch Ljava/lang/Exception; {:try_start_4d6 .. :try_end_55a} :catch_c62
+    .catch Ljava/lang/Exception; {:try_start_4d6 .. :try_end_55a} :catch_c8b
 
     :try_start_55a
     invoke-static {v9, v8}, Lcom/floatingmenu/a;->e(Landroid/widget/EditText;Landroid/graphics/drawable/GradientDrawable;)V
     :try_end_55d
-    .catch Ljava/lang/Exception; {:try_start_55a .. :try_end_55d} :catch_c65
+    .catch Ljava/lang/Exception; {:try_start_55a .. :try_end_55d} :catch_c8e
 
     :try_start_55d
     iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
@@ -1446,12 +1446,12 @@
 
     invoke-virtual {v4, v2}, Landroid/widget/TextView;->setHintTextColor(I)V
     :try_end_5d4
-    .catch Ljava/lang/Exception; {:try_start_55d .. :try_end_5d4} :catch_c62
+    .catch Ljava/lang/Exception; {:try_start_55d .. :try_end_5d4} :catch_c8b
 
     :try_start_5d4
     invoke-static {v4, v8}, Lcom/floatingmenu/a;->e(Landroid/widget/EditText;Landroid/graphics/drawable/GradientDrawable;)V
     :try_end_5d7
-    .catch Ljava/lang/Exception; {:try_start_5d4 .. :try_end_5d7} :catch_c65
+    .catch Ljava/lang/Exception; {:try_start_5d4 .. :try_end_5d7} :catch_c8e
 
     :try_start_5d7
     iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
@@ -1572,6 +1572,7 @@
 
     const/high16 v7, 0x41200000    # 10.0f
 
+    # invokes: Lcom/floatingmenu/FloatingMenu;->dpToPx(Landroid/content/Context;F)I
     invoke-static {v2, v7}, Lcom/floatingmenu/FloatingMenu;->access$000(Landroid/content/Context;F)I
 
     move-result v2
@@ -1614,15 +1615,15 @@
     move-result v2
 
     iput v2, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
-    :try_end_657
-    .catch Ljava/lang/Exception; {:try_start_5d7 .. :try_end_657} :catch_c62
+    :try_end_680
+    .catch Ljava/lang/Exception; {:try_start_5d7 .. :try_end_680} :catch_c8b
 
-    :try_start_657
+    :try_start_680
     invoke-static {v3, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
-    :try_end_65a
-    .catch Ljava/lang/Exception; {:try_start_657 .. :try_end_65a} :catch_c65
+    :try_end_683
+    .catch Ljava/lang/Exception; {:try_start_680 .. :try_end_683} :catch_c8e
 
-    :try_start_65a
+    :try_start_683
     invoke-virtual {v10, v3}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
     new-instance v2, Landroid/widget/Switch;
@@ -1655,15 +1656,15 @@
     move-result v7
 
     iput v7, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
-    :try_end_67e
-    .catch Ljava/lang/Exception; {:try_start_65a .. :try_end_67e} :catch_c62
+    :try_end_6a7
+    .catch Ljava/lang/Exception; {:try_start_683 .. :try_end_6a7} :catch_c8b
 
-    :try_start_67e
+    :try_start_6a7
     invoke-static {v2, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
-    :try_end_681
-    .catch Ljava/lang/Exception; {:try_start_67e .. :try_end_681} :catch_c65
+    :try_end_6aa
+    .catch Ljava/lang/Exception; {:try_start_6a7 .. :try_end_6aa} :catch_c8e
 
-    :try_start_681
+    :try_start_6aa
     invoke-virtual {v10, v2}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
     new-instance v1, Lcom/floatingmenu/FloatingMenu$1$1;
@@ -1726,15 +1727,15 @@
     int-to-float v8, v8
 
     invoke-virtual {v1, v8}, Landroid/graphics/drawable/GradientDrawable;->setCornerRadius(F)V
-    :try_end_6ca
-    .catch Ljava/lang/Exception; {:try_start_681 .. :try_end_6ca} :catch_c62
+    :try_end_6f3
+    .catch Ljava/lang/Exception; {:try_start_6aa .. :try_end_6f3} :catch_c8b
 
-    :try_start_6ca
+    :try_start_6f3
     invoke-static {v7, v1}, Lcom/floatingmenu/a;->c(Landroid/widget/Button;Landroid/graphics/drawable/GradientDrawable;)V
-    :try_end_6cd
-    .catch Ljava/lang/Exception; {:try_start_6ca .. :try_end_6cd} :catch_c65
+    :try_end_6f6
+    .catch Ljava/lang/Exception; {:try_start_6f3 .. :try_end_6f6} :catch_c8e
 
-    :try_start_6cd
+    :try_start_6f6
     new-instance v1, Landroid/widget/LinearLayout$LayoutParams;
 
     iget-object v8, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
@@ -1764,8 +1765,8 @@
     invoke-virtual {v7, v1}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 
     new-instance v8, Lcom/floatingmenu/FloatingMenu$1$3;
-    :try_end_6ea
-    .catch Ljava/lang/Exception; {:try_start_6cd .. :try_end_6ea} :catch_c62
+    :try_end_713
+    .catch Ljava/lang/Exception; {:try_start_6f6 .. :try_end_713} :catch_c8b
 
     const/16 v22, 0x2
 
@@ -1845,7 +1846,7 @@
 
     iget-object v12, v15, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
 
-    :try_start_732
+    :try_start_75b
     invoke-direct/range {v1 .. v12}, Lcom/floatingmenu/FloatingMenu$1$3;-><init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;Landroid/widget/Switch;)V
 
     invoke-virtual {v13, v15}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
@@ -1855,8 +1856,8 @@
     new-instance v15, Ljava/lang/Thread;
 
     new-instance v13, Lcom/floatingmenu/FloatingMenu$1$4;
-    :try_end_73f
-    .catch Ljava/lang/Exception; {:try_start_732 .. :try_end_73f} :catch_c5c
+    :try_end_768
+    .catch Ljava/lang/Exception; {:try_start_75b .. :try_end_768} :catch_c85
 
     move-object v1, v13
 
@@ -1900,7 +1901,7 @@
 
     move-object/from16 v16, v37
 
-    :try_start_767
+    :try_start_790
     invoke-direct/range {v1 .. v16}, Lcom/floatingmenu/FloatingMenu$1$4;-><init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;Landroid/widget/Switch;)V
 
     move-object/from16 v2, v52
@@ -1912,12 +1913,12 @@
     invoke-virtual {v1}, Ljava/lang/Thread;->start()V
 
     new-instance v9, Landroid/widget/Switch;
-    :try_end_776
-    .catch Ljava/lang/Exception; {:try_start_767 .. :try_end_776} :catch_c58
+    :try_end_79f
+    .catch Ljava/lang/Exception; {:try_start_790 .. :try_end_79f} :catch_c81
 
     move-object/from16 v11, p0
 
-    :try_start_778
+    :try_start_7a1
     iget-object v1, v11, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
 
     invoke-direct {v9, v1}, Landroid/widget/Switch;-><init>(Landroid/content/Context;)V
@@ -2413,16 +2414,16 @@
 
     sget-boolean v1, Lcom/floatingmenu/FloatingMenu;->sHookIncoming:Z
 
-    if-eqz v1, :cond_99e
+    if-eqz v1, :cond_9c7
 
     const/4 v1, 0x0
 
-    goto :goto_9a0
+    goto :goto_9c9
 
-    :cond_99e
+    :cond_9c7
     const/16 v1, 0x8
 
-    :goto_9a0
+    :goto_9c9
     invoke-virtual {v3, v1}, Landroid/view/View;->setVisibility(I)V
 
     invoke-virtual {v4, v1}, Landroid/view/View;->setVisibility(I)V
@@ -3072,66 +3073,66 @@
     move-object/from16 v2, v47
 
     invoke-virtual {v2, v1}, Landroid/view/View;->setOnClickListener(Landroid/view/View$OnClickListener;)V
-    :try_end_c54
-    .catch Ljava/lang/Exception; {:try_start_778 .. :try_end_c54} :catch_c55
+    :try_end_c7d
+    .catch Ljava/lang/Exception; {:try_start_7a1 .. :try_end_c7d} :catch_c7e
 
-    goto :goto_c74
+    goto :goto_c9d
 
-    :catch_c55
+    :catch_c7e
     move-exception v0
 
-    :goto_c56
+    :goto_c7f
     move-object v1, v0
 
-    goto :goto_c6d
+    goto :goto_c96
 
-    :catch_c58
+    :catch_c81
     move-exception v0
 
     move-object/from16 v11, p0
 
-    goto :goto_c56
+    goto :goto_c7f
 
-    :catch_c5c
+    :catch_c85
     move-exception v0
 
     move-object/from16 v11, p0
 
-    :goto_c5f
+    :goto_c88
     move-object/from16 v53, v41
 
-    goto :goto_c56
+    goto :goto_c7f
 
-    :catch_c62
+    :catch_c8b
     move-exception v0
 
     move-object v11, v15
 
-    goto :goto_c5f
+    goto :goto_c88
 
-    :catch_c65
+    :catch_c8e
     move-exception v0
 
     move-object v11, v15
 
-    goto :goto_c5f
+    goto :goto_c88
 
-    :catch_c68
+    :catch_c91
     move-exception v0
 
     move-object/from16 v53, v14
 
     move-object v11, v15
 
-    goto :goto_c56
+    goto :goto_c7f
 
-    :goto_c6d
+    :goto_c96
     const-string v2, "Error in FloatingMenu.show"
 
     move-object/from16 v3, v53
 
     invoke-static {v3, v2, v1}, Landroid/util/Log;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)I
 
-    :goto_c74
+    :goto_c9d
     return-void
 .end method

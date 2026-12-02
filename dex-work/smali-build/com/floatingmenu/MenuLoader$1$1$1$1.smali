@@ -300,16 +300,6 @@
 
     iget-object v0, v0, Lcom/floatingmenu/MenuLoader$1$1$1;->val$activity:Landroid/app/Activity;
 
-    invoke-virtual {v0}, Landroid/app/Activity;->getPackageName()Ljava/lang/String;
-
-    move-result-object v7
-
-    invoke-static {v7}, Lcom/floatingmenu/MenuLoader;->access$2100(Ljava/lang/String;)Z
-
-    move-result v7
-
-    if-nez v7, :cond_14b
-
     # invokes: Lcom/floatingmenu/MenuLoader;->dismissFloatingMenu(Landroid/app/Activity;)V
     invoke-static {v0}, Lcom/floatingmenu/MenuLoader;->access$700(Landroid/app/Activity;)V
 
@@ -364,16 +354,6 @@
     iget-object v0, p0, Lcom/floatingmenu/MenuLoader$1$1$1$1;->this$2:Lcom/floatingmenu/MenuLoader$1$1$1;
 
     iget-object v0, v0, Lcom/floatingmenu/MenuLoader$1$1$1;->val$activity:Landroid/app/Activity;
-
-    invoke-virtual {v0}, Landroid/app/Activity;->getPackageName()Ljava/lang/String;
-
-    move-result-object v7
-
-    invoke-static {v7}, Lcom/floatingmenu/MenuLoader;->access$2100(Ljava/lang/String;)Z
-
-    move-result v7
-
-    if-eqz v7, :cond_14b
 
     invoke-static {v0}, Lcom/floatingmenu/FloatingMenu;->show(Landroid/app/Activity;)V
 
