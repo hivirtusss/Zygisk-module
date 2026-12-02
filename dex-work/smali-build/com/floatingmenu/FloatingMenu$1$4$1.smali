@@ -234,72 +234,46 @@
 
     invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
 
-    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->val$settings:[Ljava/lang/String;
 
-    array-length v3, v0
-
-    const/16 v4, 0xa
-
-    if-lt v3, v4, :cond_c4
-
-    const/16 v1, 0x9
-
-    aget-object v0, v0, v1
-
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
-    move-result v1
-
-    goto :goto_c5
-
-    :cond_c4
-    const/4 v1, 0x0
-
-    :goto_c5
     iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-
     iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-
     iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
-
-    if-eqz v0, :cond_c8
-
-    invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
-
-    :cond_c8
-
-    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->val$settings:[Ljava/lang/String;
-
-    array-length v3, v0
-
-    const/16 v4, 0xb
-
-    if-lt v3, v4, :cond_dc
-
-    const/16 v1, 0xa
-
-    aget-object v0, v0, v1
-
-    invoke-virtual {v2, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-
+    if-eqz v0, :cond_net1
+    iget-object v1, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
+    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
+    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+    const-string v2, "zygisk_menu_prefs"
+    const/4 v3, 0x0
+    invoke-virtual {v1, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v1
+    const-string v2, "sim1_net_mock"
+    const-string v3, "false"
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    const-string v2, "true"
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
     move-result v1
-
-    goto :goto_dd
-
-    :cond_dc
-    const/4 v1, 0x0
-
-    :goto_dd
-    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
-
-    if-eqz v0, :cond_e8
-
     invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
-
-    :cond_e8
+    :cond_net1
+    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
+    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
+    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
+    if-eqz v0, :cond_net2
+    iget-object v1, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
+    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
+    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+    const-string v2, "zygisk_menu_prefs"
+    const/4 v3, 0x0
+    invoke-virtual {v1, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+    move-result-object v1
+    const-string v2, "sim2_net_mock"
+    const-string v3, "false"
+    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    const-string v2, "true"
+    invoke-virtual {v2, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    move-result v1
+    invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
+    :cond_net2
     return-void
 .end method

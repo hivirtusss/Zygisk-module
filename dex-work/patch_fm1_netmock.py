@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-SRC = Path("/tmp/v7-smali/com/floatingmenu/FloatingMenu$1.smali")
+SRC = Path("/tmp/v15-smali/com/floatingmenu/FloatingMenu$1.smali") if Path("/tmp/v15-smali/com/floatingmenu/FloatingMenu$1.smali").exists() else Path("/tmp/v7-smali/com/floatingmenu/FloatingMenu$1.smali")
 DST = Path("/agent/repos/Zygisk-module/dex-work/smali-build/com/floatingmenu/FloatingMenu$1.smali")
 
 text = SRC.read_text()
