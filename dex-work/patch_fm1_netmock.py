@@ -3,7 +3,8 @@
 
 from pathlib import Path
 
-SRC = Path("/tmp/mono-clean-smali/com/floatingmenu/FloatingMenu$1.smali")
+# v7 / mono FloatingMenu$1 (working floating icon base)
+SRC = Path("/tmp/v7-smali/com/floatingmenu/FloatingMenu$1.smali")
 DST = Path("/agent/repos/Zygisk-module/dex-work/smali-build/com/floatingmenu/FloatingMenu$1.smali")
 
 text = SRC.read_text()
@@ -107,14 +108,7 @@ if needle2 not in text:
     raise SystemExit("SIM2 anchor not found")
 text = text.replace(needle2, "    invoke-virtual {v10, v12}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V\n" + SIM2_NET + "\n    new-instance v13, Landroid/widget/LinearLayout;", 1)
 
-text = text.replace(
-    """    :try_start_707
-    invoke-direct/range {v1 .. v11}, Lcom/floatingmenu/FloatingMenu$1$3;-><init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;)V""",
-    """    iget-object v12, p0, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
-
-    :try_start_707
-    invoke-direct/range {v1 .. v12}, Lcom/floatingmenu/FloatingMenu$1$3;-><init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/Switch;[Ljava/lang/String;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;Landroid/widget/Switch;)V""",
-)
+# Save button uses mono FloatingMenu$1$3; net flags read from this$0 in onClick.
 
 # Keep mono FloatingMenu$1$4 constructor (net switches loaded via this$0 in $1$4$1).
 

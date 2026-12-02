@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25-mono-netmock.9
-versionCode=48
+version=v25-mono-netmock.10
+versionCode=49
 author=@Hivirtus
-description=Mono overlay + SIM net mock UI; fix missing isSimNetMockActive crash
+description=v7 floating menu base + SYSTEM sim mocking net 1/2 (no WebUI net mock)
 webui=webroot
 zygote=true
