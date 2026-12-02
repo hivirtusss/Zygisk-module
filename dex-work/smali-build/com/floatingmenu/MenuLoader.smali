@@ -4725,43 +4725,6 @@
 
     invoke-static {v3, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
-    if-eqz p0, :cond_36
-
-    const-string v6, ":"
-
-    invoke-virtual {p0, v6}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
-
-    move-result v7
-
-    if-eqz v7, :cond_23
-
-    move-object v6, p0
-
-    goto :goto_2a
-
-    :cond_23
-    invoke-virtual {p0, v6}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
-
-    move-result-object v6
-
-    const/4 v7, 0x0
-
-    aget-object v6, v6, v7
-
-    :goto_2a
-    invoke-static {v6}, Lcom/floatingmenu/MenuLoader;->isTargetApplication(Ljava/lang/String;)Z
-
-    move-result v6
-
-    if-nez v6, :cond_36
-
-    const-string v6, "Skipping MenuLoader.init (sensitive/home process)"
-
-    invoke-static {v3, v6}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    return-void
-
-    :cond_36
     const/4 v2, 0x0
 
     const/4 v4, 0x1
@@ -5103,17 +5066,6 @@
     move-object v12, v11
 
     :goto_157
-    sget-boolean v6, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-nez v6, :cond_161
-
-    const-string v6, "Skipping MenuLoader.init (not a target package)"
-
-    invoke-static {v3, v6}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    return-void
-
-    :cond_161
     if-eqz p0, :cond_174
 
     const-string v6, ":"
@@ -5143,19 +5095,6 @@
     :goto_175
     sput-object v6, Lcom/floatingmenu/MenuLoader;->sCurrentPackage:Ljava/lang/String;
 
-    invoke-static {v6}, Lcom/floatingmenu/MenuLoader;->isTargetApplication(Ljava/lang/String;)Z
-
-    move-result v6
-
-    if-nez v6, :cond_183
-
-    const-string v6, "Skipping MenuLoader.init (blocked/sensitive package)"
-
-    invoke-static {v3, v6}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
-
-    return-void
-
-    :cond_183
     if-nez v9, :cond_1df
 
     if-eqz p0, :cond_198
@@ -5204,10 +5143,6 @@
     invoke-static {v3, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
 
     :try_start_1ae
-    invoke-static {}, Lcom/floatingmenu/MenuLoader;->applySmsHooks()V
-
-    invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyTelephonyHooks()V
-
     const-string v1, "android.app.ActivityThread"
 
     invoke-static {v1}, Ljava/lang/Class;->forName(Ljava/lang/String;)Ljava/lang/Class;
@@ -5216,9 +5151,22 @@
 
     invoke-static {v1, v2}, Lcom/floatingmenu/MenuLoader;->applyActivityHooks(Ljava/lang/Class;Ljava/lang/Object;)V
 
+    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
+
+    if-eqz v1, :cond_mock_hooks_done
+
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->applySmsHooks()V
+
+    invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyTelephonyHooks()V
+
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->scheduleDeferredConnectivityHooks()V
 
+    :cond_mock_hooks_done
     sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
+
+    if-eqz v1, :cond_1df
+
+    sget-boolean v1, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
 
     if-eqz v1, :cond_1df
 
