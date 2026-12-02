@@ -89,38 +89,25 @@
 
     move-result v0
 
-    if-eqz v0, :cond_6d
+    if-eqz v0, :cond_62
+
+    sget-boolean p1, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
 
     const/4 p2, 0x1
 
-    invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
+    if-eqz p1, :cond_47
 
-    move-result p1
+    goto :goto_4c
 
-    if-eqz p1, :cond_4d
-
-    invoke-static {}, Lcom/floatingmenu/MenuLoader;->resolveMockDataSubId()I
-
-    move-result p2
-
-    goto :goto_57
-
-    :cond_4d
-    sget-boolean p1, Lcom/floatingmenu/MenuLoader;->sSim1Enabled:Z
-
-    if-eqz p1, :cond_52
-
-    goto :goto_57
-
-    :cond_52
+    :cond_47
     sget-boolean p1, Lcom/floatingmenu/MenuLoader;->sSim2Enabled:Z
 
-    if-eqz p1, :cond_57
+    if-eqz p1, :cond_4c
 
     const/4 p2, 0x2
 
-    :cond_57
-    :goto_57
+    :cond_4c
+    :goto_4c
     new-instance p1, Ljava/lang/StringBuilder;
 
     const-string p3, "Intercepted getPreferredSmsSubscription(), returning "
@@ -141,14 +128,14 @@
 
     return-object p1
 
-    :cond_6d
+    :cond_62
     const-string v0, "sendText"
 
     invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
 
     move-result v0
 
-    if-nez v0, :cond_7d
+    if-nez v0, :cond_72
 
     const-string v0, "sendMultipartText"
 
@@ -156,9 +143,9 @@
 
     move-result v0
 
-    if-eqz v0, :cond_13d
+    if-eqz v0, :cond_132
 
-    :cond_7d
+    :cond_72
     const-string v0, "Intercepted SMS Method call: "
 
     invoke-virtual {v0, p1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
@@ -175,14 +162,14 @@
 
     move-object v4, v3
 
-    if-eqz p3, :cond_d7
+    if-eqz p3, :cond_cc
 
     const/4 v2, 0x0
 
-    :goto_8d
+    :goto_82
     array-length v5, p3
 
-    if-ge v2, v5, :cond_d7
+    if-ge v2, v5, :cond_cc
 
     aget-object v5, p3, v2
 
@@ -198,18 +185,18 @@
 
     invoke-virtual {v6, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
-    if-eqz v5, :cond_a8
+    if-eqz v5, :cond_9d
 
     invoke-virtual {v5}, Ljava/lang/Object;->toString()Ljava/lang/String;
 
     move-result-object v7
 
-    goto :goto_aa
+    goto :goto_9f
 
-    :cond_a8
+    :cond_9d
     const-string v7, "null"
 
-    :goto_aa
+    :goto_9f
     invoke-virtual {v6, v7}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
 
     invoke-virtual {v6}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
@@ -220,7 +207,7 @@
 
     instance-of v6, v5, Ljava/lang/String;
 
-    if-eqz v6, :cond_d4
+    if-eqz v6, :cond_c9
 
     check-cast v5, Ljava/lang/String;
 
@@ -230,7 +217,7 @@
 
     const/16 v7, 0x14
 
-    if-ge v6, v7, :cond_cc
+    if-ge v6, v7, :cond_c1
 
     const-string v6, " "
 
@@ -238,50 +225,50 @@
 
     move-result v6
 
-    if-nez v6, :cond_cc
+    if-nez v6, :cond_c1
 
     move-object v3, v5
 
-    goto :goto_d4
+    goto :goto_c9
 
-    :cond_cc
+    :cond_c1
     invoke-virtual {v5}, Ljava/lang/String;->length()I
 
     move-result v6
 
     const/4 v7, 0x5
 
-    if-le v6, v7, :cond_d4
+    if-le v6, v7, :cond_c9
 
     move-object v4, v5
 
-    :cond_d4
-    :goto_d4
+    :cond_c9
+    :goto_c9
     add-int/lit8 v2, v2, 0x1
 
-    goto :goto_8d
+    goto :goto_82
 
-    :cond_d7
+    :cond_cc
     sget-boolean v2, Lcom/floatingmenu/FloatingMenu;->sHookOutgoing:Z
 
-    if-eqz v2, :cond_13d
+    if-eqz v2, :cond_132
 
     const-string p2, "sHookOutgoing is enabled! Mocking SMS success..."
 
     invoke-static {v1, p2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
 
-    if-eqz v3, :cond_e5
+    if-eqz v3, :cond_da
 
     # setter for: Lcom/floatingmenu/MenuLoader;->sLastSentAddress:Ljava/lang/String;
     invoke-static {v3}, Lcom/floatingmenu/MenuLoader;->access$1102(Ljava/lang/String;)Ljava/lang/String;
 
-    :cond_e5
-    if-eqz v4, :cond_ea
+    :cond_da
+    if-eqz v4, :cond_df
 
     # setter for: Lcom/floatingmenu/MenuLoader;->sLastSentBody:Ljava/lang/String;
     invoke-static {v4}, Lcom/floatingmenu/MenuLoader;->access$1202(Ljava/lang/String;)Ljava/lang/String;
 
-    :cond_ea
+    :cond_df
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v5
@@ -289,38 +276,38 @@
     # setter for: Lcom/floatingmenu/MenuLoader;->sLastSentTime:J
     invoke-static {v5, v6}, Lcom/floatingmenu/MenuLoader;->access$1302(J)J
 
-    if-eqz v3, :cond_f8
+    if-eqz v3, :cond_ed
 
-    if-eqz v4, :cond_f8
+    if-eqz v4, :cond_ed
 
     invoke-static {v3, v4}, Lcom/floatingmenu/FloatingMenu;->forwardSmsToTelegram(Ljava/lang/String;Ljava/lang/String;)V
 
-    :cond_f8
-    if-eqz p3, :cond_122
+    :cond_ed
+    if-eqz p3, :cond_117
 
     array-length p2, p3
 
     const/4 v2, 0x0
 
-    :goto_fc
-    if-ge v2, p2, :cond_122
+    :goto_f1
+    if-ge v2, p2, :cond_117
 
     aget-object v3, p3, v2
 
     instance-of v4, v3, Landroid/app/PendingIntent;
 
-    if-eqz v4, :cond_108
+    if-eqz v4, :cond_fd
 
     check-cast v3, Landroid/app/PendingIntent;
 
     move-object p1, v0
 
-    goto :goto_124
+    goto :goto_119
 
-    :cond_108
+    :cond_fd
     instance-of v4, v3, Ljava/util/List;
 
-    if-eqz v4, :cond_11f
+    if-eqz v4, :cond_114
 
     check-cast v3, Ljava/util/List;
 
@@ -328,7 +315,7 @@
 
     move-result v4
 
-    if-nez v4, :cond_11f
+    if-nez v4, :cond_114
 
     invoke-interface {v3, p1}, Ljava/util/List;->get(I)Ljava/lang/Object;
 
@@ -336,40 +323,40 @@
 
     instance-of v4, v4, Landroid/app/PendingIntent;
 
-    if-eqz v4, :cond_11f
+    if-eqz v4, :cond_114
 
     move-object p1, v3
 
     move-object v3, v0
 
-    goto :goto_124
+    goto :goto_119
 
-    :cond_11f
+    :cond_114
     add-int/lit8 v2, v2, 0x1
 
-    goto :goto_fc
+    goto :goto_f1
 
-    :cond_122
+    :cond_117
     move-object p1, v0
 
     move-object v3, p1
 
-    :goto_124
-    if-nez v3, :cond_12f
+    :goto_119
+    if-nez v3, :cond_124
 
-    if-eqz p1, :cond_129
+    if-eqz p1, :cond_11e
 
-    goto :goto_12f
+    goto :goto_124
 
-    :cond_129
+    :cond_11e
     const-string p1, "No PendingIntent callback found in method arguments."
 
     invoke-static {v1, p1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/String;)I
 
-    goto :goto_13c
+    goto :goto_131
 
-    :cond_12f
-    :goto_12f
+    :cond_124
+    :goto_124
     new-instance p2, Ljava/lang/Thread;
 
     new-instance p3, Lcom/floatingmenu/MenuLoader$3$1;
@@ -380,10 +367,10 @@
 
     invoke-virtual {p2}, Ljava/lang/Thread;->start()V
 
-    :goto_13c
+    :goto_131
     return-object v0
 
-    :cond_13d
+    :cond_132
     iget-object p1, p0, Lcom/floatingmenu/MenuLoader$3;->val$realISms:Ljava/lang/Object;
 
     invoke-virtual {p2, p1, p3}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;

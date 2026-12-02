@@ -1,27 +1,39 @@
 .class Lcom/floatingmenu/MenuLoader$24;
 .super Ljava/lang/Object;
 .source "SourceFile"
+
+# interfaces
 .implements Ljava/lang/Runnable;
+
+
+# direct methods
 .method public constructor <init>()V
     .registers 1
+
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
     return-void
 .end method
+
+
+# virtual methods
 .method public run()V
-    .registers 4
-    const-string v0, "ZygiskMenu @Hivirtus"
-    :try_start_2
+    .registers 2
+
+    :try_start_0
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->isSimNetMockActive()Z
-    move-result v1
-    if-nez v1, :cond_a
-    return-void
-    :cond_a
+
+    move-result v0
+
+    if-eqz v0, :cond_9
+
     invoke-static {}, Lcom/floatingmenu/MenuLoader;->applyConnectivityHooks()V
-    :try_end_d
-    .catchall {:try_start_2 .. :try_end_d} :catchall_e
+    :try_end_9
+    .catchall {:try_start_0 .. :try_end_9} :catchall_a
+
+    :cond_9
     return-void
-    :catchall_e
-    move-exception v1
-    invoke-static {v0, v1}, Landroid/util/Log;->w(Ljava/lang/String;Ljava/lang/Throwable;)I
+
+    :catchall_a
     return-void
 .end method

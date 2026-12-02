@@ -60,7 +60,7 @@
 
 # virtual methods
 .method public onClick(Landroid/view/View;)V
-    .registers 16
+    .registers 14
 
     iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->val$switchSim1:Landroid/widget/Switch;
 
@@ -144,39 +144,24 @@
 
     iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->this$0:Lcom/floatingmenu/FloatingMenu$1;
 
-    iget-object p1, p1, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
-
-    invoke-static {p1}, Lcom/floatingmenu/b;->h(Landroid/widget/Switch;)Z
-
-    move-result v11
-
-    iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-
-    iget-object p1, p1, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
-
-    invoke-static {p1}, Lcom/floatingmenu/b;->h(Landroid/widget/Switch;)Z
-
-    move-result v12
-
-    iget-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-
     iget-object p1, p1, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
 
     const-string v0, "Saving SIM settings..."
 
+    # invokes: Lcom/floatingmenu/FloatingMenu;->showToast(Landroid/content/Context;Ljava/lang/String;)V
     invoke-static {p1, v0}, Lcom/floatingmenu/FloatingMenu;->access$200(Landroid/content/Context;Ljava/lang/String;)V
-
-    new-instance v13, Lcom/floatingmenu/FloatingMenu$1$3$1;
-
-    move-object v0, v13
-
-    move-object v1, p0
-
-    invoke-direct/range {v0 .. v12}, Lcom/floatingmenu/FloatingMenu$1$3$1;-><init>(Lcom/floatingmenu/FloatingMenu$1$3;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)V
 
     new-instance p1, Ljava/lang/Thread;
 
-    invoke-direct {p1, v13}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
+    new-instance v11, Lcom/floatingmenu/FloatingMenu$1$3$1;
+
+    move-object v0, v11
+
+    move-object v1, p0
+
+    invoke-direct/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu$1$3$1;-><init>(Lcom/floatingmenu/FloatingMenu$1$3;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
+
+    invoke-direct {p1, v11}, Ljava/lang/Thread;-><init>(Ljava/lang/Runnable;)V
 
     invoke-virtual {p1}, Ljava/lang/Thread;->start()V
 

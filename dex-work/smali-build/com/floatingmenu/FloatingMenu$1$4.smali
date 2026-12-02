@@ -29,8 +29,6 @@
 
 .field final synthetic val$switchDev:Landroid/widget/Switch;
 
-.field final synthetic val$switchMockData:Landroid/widget/Switch;
-
 .field final synthetic val$switchNoRoot:Landroid/widget/Switch;
 
 .field final synthetic val$switchSim1:Landroid/widget/Switch;
@@ -39,8 +37,8 @@
 
 
 # direct methods
-.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;Landroid/widget/Switch;)V
-    .registers 16
+.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/LinearLayout;[Ljava/lang/String;Landroid/widget/LinearLayout;Landroid/widget/EditText;Landroid/widget/EditText;Landroid/widget/Switch;Landroid/widget/Switch;)V
+    .registers 15
 
     iput-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
 
@@ -66,11 +64,9 @@
 
     iput-object p12, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$inputCountry:Landroid/widget/EditText;
 
-    iput-object p13, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$switchMockData:Landroid/widget/Switch;
+    iput-object p13, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$switchDev:Landroid/widget/Switch;
 
-    iput-object p14, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$switchDev:Landroid/widget/Switch;
-
-    iput-object p15, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$switchNoRoot:Landroid/widget/Switch;
+    iput-object p14, p0, Lcom/floatingmenu/FloatingMenu$1$4;->val$switchNoRoot:Landroid/widget/Switch;
 
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 

@@ -234,46 +234,5 @@
 
     invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
 
-
-    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
-    if-eqz v0, :cond_net1
-    iget-object v1, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-    const-string v2, "zygisk_menu_prefs"
-    const/4 v3, 0x0
-    invoke-virtual {v1, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
-    move-result-object v1
-    const-string v2, "sim1_net_mock"
-    const-string v3, "false"
-    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-    move-result-object v1
-    const-string v2, "true"
-    invoke-virtual {v2, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-    move-result v1
-    invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
-    :cond_net1
-    iget-object v0, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-    iget-object v0, v0, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
-    if-eqz v0, :cond_net2
-    iget-object v1, p0, Lcom/floatingmenu/FloatingMenu$1$4$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$4;
-    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1$4;->this$0:Lcom/floatingmenu/FloatingMenu$1;
-    iget-object v1, v1, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-    const-string v2, "zygisk_menu_prefs"
-    const/4 v3, 0x0
-    invoke-virtual {v1, v2, v3}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
-    move-result-object v1
-    const-string v2, "sim2_net_mock"
-    const-string v3, "false"
-    invoke-interface {v1, v2, v3}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-    move-result-object v1
-    const-string v2, "true"
-    invoke-virtual {v2, v1}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
-    move-result v1
-    invoke-static {v0, v1}, Lcom/floatingmenu/b;->g(Landroid/widget/Switch;Z)V
-    :cond_net2
     return-void
 .end method

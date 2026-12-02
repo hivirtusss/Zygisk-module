@@ -27,14 +27,10 @@
 
 .field final synthetic val$s2p:Ljava/lang/String;
 
-.field final synthetic val$sim1Net:Z
-
-.field final synthetic val$sim2Net:Z
-
 
 # direct methods
-.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1$3;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)V
-    .registers 13
+.method public constructor <init>(Lcom/floatingmenu/FloatingMenu$1$3;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)V
+    .registers 11
 
     iput-object p1, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->this$1:Lcom/floatingmenu/FloatingMenu$1$3;
 
@@ -56,10 +52,6 @@
 
     iput-boolean p10, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$iamNoRoot:Z
 
-    iput-boolean p11, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$sim1Net:Z
-
-    iput-boolean p12, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$sim2Net:Z
-
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -68,7 +60,7 @@
 
 # virtual methods
 .method public run()V
-    .registers 12
+    .registers 10
 
     iget-boolean v0, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$s1e:Z
 
@@ -88,11 +80,7 @@
 
     iget-boolean v8, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$iamNoRoot:Z
 
-    iget-boolean v9, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$sim1Net:Z
-
-    iget-boolean v10, p0, Lcom/floatingmenu/FloatingMenu$1$3$1;->val$sim2Net:Z
-
-    invoke-static/range {v0 .. v10}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZZ)Z
+    invoke-static/range {v0 .. v8}, Lcom/floatingmenu/FloatingMenu;->saveSimSettingsEx(ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZ)Z
 
     move-result v0
 
