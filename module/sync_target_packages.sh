@@ -10,6 +10,10 @@ DEX="$MODDIR/classes.dex"
 DIAG="$MODDIR/boot_diag.log"
 
 sh "$MODDIR/refresh_pkglist.sh" "$MODDIR"
+if [ ! -s "$PKGFILE" ]; then
+  sleep 5
+  sh "$MODDIR/refresh_pkglist.sh" "$MODDIR"
+fi
 
 [ -f "$DEX" ] && chmod 644 "$DEX" 2>/dev/null
 
@@ -46,7 +50,8 @@ if grep -qx '*' "$TARGET" 2>/dev/null; then
       mv "$TARGET.new" "$TARGET"
     fi
   else
-    mv "$TARGET.explicit" "$TARGET"
+    # post-fs can run before pm/pkglist is ready — never leave an empty target
+    echo '*' > "$TARGET"
   fi
   rm -f "$TARGET.explicit" "$TARGET.new" 2>/dev/null
 fi
@@ -56,8 +61,12 @@ TARGET_COUNT=$(count_nonempty "$TARGET")
 PKG_COUNT=$(count_nonempty "$PKGFILE")
 
 # Empty target = no Zygisk injection → no floating menu (root cause on most devices).
-if [ "$TARGET_COUNT" -eq 0 ] && [ -s "$PKGFILE" ]; then
-  strip_blocked "$PKGFILE" "$TARGET"
+if [ "$TARGET_COUNT" -eq 0 ]; then
+  if [ -s "$PKGFILE" ]; then
+    strip_blocked "$PKGFILE" "$TARGET"
+  else
+    echo '*' > "$TARGET"
+  fi
   TARGET_COUNT=$(count_nonempty "$TARGET")
 fi
 

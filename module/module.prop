@@ -1,7 +1,7 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25-mono-netmock.2
-versionCode=40
+version=v25-mono-netmock.3
+versionCode=41
 author=@Hivirtus
 description=Virtus v25 mono base + SIM1/SIM2 net mock only
 webui=webroot

@@ -13,7 +13,11 @@ while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2
 done
 
-sh "$MODDIR/sync_target_packages.sh" "$MODDIR"
+{
+  echo "=== service start $(date 2>/dev/null) ==="
+  sh "$MODDIR/sync_target_packages.sh" "$MODDIR"
+  [ -f "$MODDIR/boot_diag.log" ] && cat "$MODDIR/boot_diag.log"
+} >>"$MODDIR/poller.log" 2>&1
 
 while true; do
   if [ ! -f "$DEX" ] || [ ! -s "$DEX" ]; then
