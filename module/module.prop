@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25-mono-netmock.12
-versionCode=51
+version=v25-mono-netmock.13
+versionCode=52
 author=@Hivirtus
-description=v7 icon base + SYSTEM sim mocking net 1/2 in floating menu
+description=v7 floating icon; net 1/2 above I am not Developer; WebUI app list only
 webui=webroot
 zygote=true

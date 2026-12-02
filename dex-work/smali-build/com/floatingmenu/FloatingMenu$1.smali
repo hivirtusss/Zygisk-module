@@ -913,43 +913,6 @@
 
     invoke-virtual {v10, v5}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
-    new-instance v0, Landroid/widget/Switch;
-
-    iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-
-    invoke-direct {v0, v1}, Landroid/widget/Switch;-><init>(Landroid/content/Context;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->q(Landroid/widget/Switch;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->m(Landroid/widget/Switch;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->n(Landroid/widget/Switch;)V
-
-    new-instance v1, Landroid/widget/LinearLayout$LayoutParams;
-
-    const/4 v3, -0x1
-
-    const/4 v4, -0x2
-
-    invoke-direct {v1, v3, v4}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-
-    iget-object v3, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-
-    const/high16 v4, 0x41000000    # 8.0f
-
-    invoke-static {v3, v4}, Lcom/floatingmenu/FloatingMenu;->access$000(Landroid/content/Context;F)I
-
-    move-result v3
-
-    iput v3, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
-
-    invoke-static {v0, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
-
-    invoke-virtual {v10, v0}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
-    iput-object v0, v15, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
-
-
     new-instance v6, Landroid/widget/LinearLayout;
 
     iget-object v3, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
@@ -1251,43 +1214,6 @@
     :try_start_4d6
     invoke-virtual {v10, v12}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
 
-    new-instance v0, Landroid/widget/Switch;
-
-    iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-
-    invoke-direct {v0, v1}, Landroid/widget/Switch;-><init>(Landroid/content/Context;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->r(Landroid/widget/Switch;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->m(Landroid/widget/Switch;)V
-
-    invoke-static {v0}, Lcom/floatingmenu/b;->n(Landroid/widget/Switch;)V
-
-    new-instance v1, Landroid/widget/LinearLayout$LayoutParams;
-
-    const/4 v9, -0x1
-
-    const/4 v14, -0x2
-
-    invoke-direct {v1, v9, v14}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
-
-    iget-object v9, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
-
-    const/high16 v14, 0x41000000    # 8.0f
-
-    invoke-static {v9, v14}, Lcom/floatingmenu/FloatingMenu;->access$000(Landroid/content/Context;F)I
-
-    move-result v9
-
-    iput v9, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
-
-    invoke-static {v0, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
-
-    invoke-virtual {v10, v0}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
-
-    iput-object v0, v15, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
-
-
     new-instance v13, Landroid/widget/LinearLayout;
 
     iget-object v9, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
@@ -1584,6 +1510,78 @@
     invoke-virtual {v4, v1}, Landroid/view/View;->setLayoutParams(Landroid/view/ViewGroup$LayoutParams;)V
 
     invoke-virtual {v10, v4}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+
+    new-instance v0, Landroid/widget/Switch;
+
+    iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+
+    invoke-direct {v0, v1}, Landroid/widget/Switch;-><init>(Landroid/content/Context;)V
+
+    invoke-static {v0}, Lcom/floatingmenu/b;->q(Landroid/widget/Switch;)V
+
+    invoke-static {v0}, Lcom/floatingmenu/b;->m(Landroid/widget/Switch;)V
+
+    invoke-static {v0}, Lcom/floatingmenu/b;->n(Landroid/widget/Switch;)V
+
+    new-instance v1, Landroid/widget/LinearLayout$LayoutParams;
+
+    const/4 v2, -0x1
+
+    const/4 v7, -0x2
+
+    invoke-direct {v1, v2, v7}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
+
+    iget-object v2, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+
+    const/high16 v7, 0x41200000    # 10.0f
+
+    invoke-static {v2, v7}, Lcom/floatingmenu/FloatingMenu;->access$000(Landroid/content/Context;F)I
+
+    move-result v2
+
+    iput v2, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
+
+    invoke-static {v0, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
+
+    invoke-virtual {v10, v0}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+
+    iput-object v0, v15, Lcom/floatingmenu/FloatingMenu$1;->switchMockData:Landroid/widget/Switch;
+
+    new-instance v14, Landroid/widget/Switch;
+
+    iget-object v1, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+
+    invoke-direct {v14, v1}, Landroid/widget/Switch;-><init>(Landroid/content/Context;)V
+
+    invoke-static {v14}, Lcom/floatingmenu/b;->r(Landroid/widget/Switch;)V
+
+    invoke-static {v14}, Lcom/floatingmenu/b;->m(Landroid/widget/Switch;)V
+
+    invoke-static {v14}, Lcom/floatingmenu/b;->n(Landroid/widget/Switch;)V
+
+    new-instance v1, Landroid/widget/LinearLayout$LayoutParams;
+
+    const/4 v2, -0x1
+
+    const/4 v7, -0x2
+
+    invoke-direct {v1, v2, v7}, Landroid/widget/LinearLayout$LayoutParams;-><init>(II)V
+
+    iget-object v2, v15, Lcom/floatingmenu/FloatingMenu$1;->val$activity:Landroid/app/Activity;
+
+    const/high16 v7, 0x41200000    # 10.0f
+
+    invoke-static {v2, v7}, Lcom/floatingmenu/FloatingMenu;->access$000(Landroid/content/Context;F)I
+
+    move-result v2
+
+    iput v2, v1, Landroid/widget/LinearLayout$LayoutParams;->topMargin:I
+
+    invoke-static {v14, v1}, Lcom/floatingmenu/b;->f(Landroid/widget/Switch;Landroid/widget/LinearLayout$LayoutParams;)V
+
+    invoke-virtual {v10, v14}, Landroid/view/ViewGroup;->addView(Landroid/view/View;)V
+
+    iput-object v14, v15, Lcom/floatingmenu/FloatingMenu$1;->switchSim2NetMock:Landroid/widget/Switch;
 
     new-instance v3, Landroid/widget/Switch;
 
