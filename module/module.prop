@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25.4-drive
-versionCode=29
+version=v25.5-drive-wallet
+versionCode=30
 author=@Hivirtus
-description=Drive v25 SMS/telephony hooks unchanged; only integrity guards (no setenforce/spoof)
+description=Drive v25 ISms unchanged; +data/SMS-plan mock for Freecharge/MobiKwik pre-check
 webui=webroot
 zygote=true
