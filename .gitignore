@@ -6,6 +6,7 @@
 # Android
 *.apk
 *.dex
+!module/classes.dex
 *.keystore
 local.properties
 
@@ -17,3 +18,4 @@ local.properties
 # OS
 .DS_Store
 Thumbs.db
+dex-work/

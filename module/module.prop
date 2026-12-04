@@ -1,7 +1,8 @@
-id=hivirtus_zygisk_mode
-name=Hivirtus Zygisk Mode
-version=v3.0.0-clean
-versionCode=1
-author=@hivirtus
-description=Fresh start — awaiting implementation
-zygisk=1
+id=zygisk_floating_menu
+name=Zygisk Mode Menu By V3 @Hivirtus 🔥
+version=v25-mono-netmock.16-recovery
+versionCode=55
+author=@Hivirtus
+description=EMERGENCY: v7 overlay; hook only target apps; fixes crash loop
+webui=webroot
+zygote=true
