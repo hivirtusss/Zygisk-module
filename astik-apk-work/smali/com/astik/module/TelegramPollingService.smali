@@ -386,13 +386,7 @@
     .locals 1
 
     .line 515
-    iget-boolean p1, p0, Lcom/astik/module/TelegramPollingService;->monitoring:Z
-
     const-string v0, ""
-
-    if-nez p1, :cond_0
-
-    return-object v0
 
     .line 516
     :cond_0
@@ -678,6 +672,8 @@
 
     .line 526
     :cond_0
+    invoke-direct {p0, v2}, Lcom/astik/module/TelegramPollingService;->readConfig(Landroid/content/SharedPreferences;)V
+
     invoke-direct {p0, v2}, Lcom/astik/module/TelegramPollingService;->readConfig(Landroid/content/SharedPreferences;)V
 
     .line 528
@@ -1512,7 +1508,9 @@
     .line 485
     const-string v1, "monitoring"
 
-    invoke-virtual {v4, v1, v2}, Lorg/json/JSONObject;->optBoolean(Ljava/lang/String;Z)Z
+    const/4 v7, 0x1
+
+    invoke-virtual {v4, v1, v7}, Lorg/json/JSONObject;->optBoolean(Ljava/lang/String;Z)Z
 
     move-result v1
 
@@ -1694,7 +1692,7 @@
     :cond_8
     :goto_3
     :try_start_5
-    iput-boolean v2, p0, Lcom/astik/module/TelegramPollingService;->monitoring:Z
+    nop
     :try_end_5
     .catch Ljava/lang/Exception; {:try_start_5 .. :try_end_5} :catch_1
     .catchall {:try_start_5 .. :try_end_5} :catchall_0
