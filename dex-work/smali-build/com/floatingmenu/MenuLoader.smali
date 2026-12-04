@@ -4908,10 +4908,6 @@
     :goto_146
     sput-object v1, Lcom/floatingmenu/MenuLoader;->sCurrentPackage:Ljava/lang/String;
 
-    sget-boolean v4, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-nez v4, :cond_18c
-
     new-instance v1, Ljava/lang/StringBuilder;
 
     const-string v4, "Early applying SMS, Telephony, and Activity hooks for: "

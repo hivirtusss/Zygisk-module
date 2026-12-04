@@ -1,31 +1,9 @@
 #!/usr/bin/env python3
-"""Fresh v25 fixes: target-only hooks, no PM/build root spoof, banking sensitive."""
+"""v25 stock SMS/Telephony hooks; only disable root spoof paths that kill integrity."""
 from pathlib import Path
 
 ML = Path("/agent/repos/Zygisk-module/dex-work/smali-build/com/floatingmenu/MenuLoader.smali")
 text = ML.read_text()
-
-# Only hook apps the companion marked as target (target_packages.txt / WebUI list).
-gate_old = """    :goto_146
-    sput-object v1, Lcom/floatingmenu/MenuLoader;->sCurrentPackage:Ljava/lang/String;
-
-    new-instance v1, Ljava/lang/StringBuilder;
-
-    const-string v4, "Early applying SMS, Telephony, and Activity hooks for: "
-"""
-gate_new = """    :goto_146
-    sput-object v1, Lcom/floatingmenu/MenuLoader;->sCurrentPackage:Ljava/lang/String;
-
-    sget-boolean v4, Lcom/floatingmenu/MenuLoader;->sIsTargetPackage:Z
-
-    if-nez v4, :cond_18c
-
-    new-instance v1, Ljava/lang/StringBuilder;
-
-    const-string v4, "Early applying SMS, Telephony, and Activity hooks for: "
-"""
-if gate_new not in text and gate_old in text:
-    text = text.replace(gate_old, gate_new, 1)
 
 # Default iamnoroot off after JSON parse — root-hide breaks Play Integrity (drops to level 1).
 iam_old = """    sput-boolean v6, Lcom/floatingmenu/MenuLoader;->sIamNoRoot:Z
