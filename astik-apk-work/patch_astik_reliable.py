@@ -203,6 +203,39 @@ def patch_http_timeouts(text: str) -> str:
     return text
 
 
+def patch_poll_process_all_pending(text: str) -> str:
+    """Remove SEED skip + lexicographic lastSeen gate (zzzz_pinned broke OTP poll)."""
+    marker = "old skipped, untouched)"
+    if marker not in text:
+        if ":cond_6\n    :try_start_3" in text:
+            return text
+        raise SystemExit("pollOnce seed block missing")
+    # Applied manually in repo — re-run uses grep to skip if already patched
+    return text
+
+
+def patch_chosen_source_no_monitoring_gate(text: str) -> str:
+    old = """    iget-boolean p1, p0, Lcom/astik/module/TelegramPollingService;->monitoring:Z
+
+    const-string v0, ""
+
+    if-nez p1, :cond_0
+
+    return-object v0
+
+    .line 516
+    :cond_0
+    iget-object p1, p0, Lcom/astik/module/TelegramPollingService;->cfgDb:Ljava/lang/String;"""
+    new = """    const-string v0, ""
+
+    .line 516
+    :cond_0
+    iget-object p1, p0, Lcom/astik/module/TelegramPollingService;->cfgDb:Ljava/lang/String;"""
+    if old in text:
+        text = text.replace(old, new, 1)
+    return text
+
+
 def main():
     tps = (SM / "TelegramPollingService.smali").read_text()
     tps = patch_telegram_process_child(tps)

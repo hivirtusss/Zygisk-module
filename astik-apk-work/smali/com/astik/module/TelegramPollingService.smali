@@ -759,12 +759,12 @@
 
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setRequestMethod(Ljava/lang/String;)V
 
-    const/16 v2, 0xfa0
+    const/16 v2, 0x4e20
 
     .line 535
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setConnectTimeout(I)V
 
-    const/16 v2, 0xbb8
+    const/16 v2, 0x4e20
 
     .line 536
     invoke-virtual {v1, v2}, Ljava/net/HttpURLConnection;->setReadTimeout(I)V
@@ -884,92 +884,6 @@
 
     .line 551
     :cond_6
-    iget-object v5, p0, Lcom/astik/module/TelegramPollingService;->lastSeenId:Ljava/lang/String;
-
-    invoke-virtual {v5}, Ljava/lang/String;->isEmpty()Z
-
-    move-result v5
-
-    if-eqz v5, :cond_9
-
-    .line 555
-    invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
-
-    move-result-object v3
-
-    :cond_7
-    :goto_3
-    invoke-interface {v3}, Ljava/util/Iterator;->hasNext()Z
-
-    move-result v5
-
-    if-eqz v5, :cond_8
-
-    invoke-interface {v3}, Ljava/util/Iterator;->next()Ljava/lang/Object;
-
-    move-result-object v5
-
-    check-cast v5, Ljava/lang/String;
-
-    invoke-virtual {v5, v4}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
-
-    move-result v6
-
-    if-lez v6, :cond_7
-
-    move-object v4, v5
-
-    goto :goto_3
-
-    .line 556
-    :cond_8
-    iput-object v4, p0, Lcom/astik/module/TelegramPollingService;->lastSeenId:Ljava/lang/String;
-
-    .line 557
-    new-instance v3, Ljava/lang/StringBuilder;
-
-    invoke-direct {v3}, Ljava/lang/StringBuilder;-><init>()V
-
-    const-string v4, "SEED done \u2014 lastSeen="
-
-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    iget-object v4, p0, Lcom/astik/module/TelegramPollingService;->lastSeenId:Ljava/lang/String;
-
-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    const-string v4, " ("
-
-    invoke-virtual {v3, v4}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-interface {v2}, Ljava/util/List;->size()I
-
-    move-result v2
-
-    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
-
-    const-string v2, " old skipped, untouched)"
-
-    invoke-virtual {v3, v2}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
-
-    invoke-virtual {v3}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
-
-    move-result-object v2
-
-    invoke-static {v0, v2}, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I
-    :try_end_2
-    .catch Ljava/lang/Exception; {:try_start_2 .. :try_end_2} :catch_0
-    .catchall {:try_start_2 .. :try_end_2} :catchall_0
-
-    if-eqz v1, :cond_f
-
-    .line 572
-    invoke-virtual {v1}, Ljava/net/HttpURLConnection;->disconnect()V
-
-    return-void
-
-    .line 560
-    :cond_9
     :try_start_3
     invoke-interface {v2}, Ljava/util/List;->iterator()Ljava/util/Iterator;
 
@@ -989,35 +903,23 @@
 
     check-cast v4, Ljava/lang/String;
 
-    .line 561
-    iget-object v5, p0, Lcom/astik/module/TelegramPollingService;->lastSeenId:Ljava/lang/String;
-
-    invoke-virtual {v4, v5}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
-
-    move-result v5
-
-    if-lez v5, :cond_a
-
     .line 563
     invoke-virtual {v3, v4}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v5
 
-    if-eqz v5, :cond_b
+    if-eqz v5, :cond_a
 
     .line 564
     invoke-direct {p0, v4, v5}, Lcom/astik/module/TelegramPollingService;->processChild(Ljava/lang/String;Lorg/json/JSONObject;)V
 
-    .line 565
-    :cond_b
-    iput-object v4, p0, Lcom/astik/module/TelegramPollingService;->lastSeenId:Ljava/lang/String;
+    goto :goto_4
+
+    :cond_c
     :try_end_3
     .catch Ljava/lang/Exception; {:try_start_3 .. :try_end_3} :catch_0
     .catchall {:try_start_3 .. :try_end_3} :catchall_0
 
-    goto :goto_4
-
-    :cond_c
     if-eqz v1, :cond_f
 
     .line 572
