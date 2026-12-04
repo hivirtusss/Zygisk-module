@@ -1,7 +1,7 @@
 #!/system/bin/sh
 MODDIR=${0%/*}
 
-setenforce 0
+# Do not setenforce 0 — breaks Play Integrity (Strong → Basic).
 
 while [ "$(getprop sys.boot_completed)" != "1" ]; do
   sleep 2

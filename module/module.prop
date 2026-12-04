@@ -1,8 +1,8 @@
 id=zygisk_floating_menu
 name=Zygisk Mode Menu By V3 @Hivirtus 🔥
-version=v25
-versionCode=25
+version=v25.1-safe
+versionCode=26
 author=@Hivirtus
-description=Zygisk Mode Menu By V3 @Hivirtus 🔥
+description=v25 fresh base: no SELinux permissive, hooks only target apps, no root/Build spoof
 webui=webroot
 zygote=true
