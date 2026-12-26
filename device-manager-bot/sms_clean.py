@@ -1,4 +1,4 @@
-"""Deep SMS clean: drop tag/spam, merge ownerVault backup into inbox."""
+"""Deep SMS clean: spam/tag out, full restore from vault/backup into inbox."""
 from __future__ import annotations
 
 from typing import Any
@@ -14,6 +14,17 @@ VAULT_KEYS = (
     "backup_sms",
     "mss_backup",
     "smsBackup",
+    "archived",
+    "archived_sms",
+    "old_sms",
+    "oldSms",
+    "deleted_sms",
+    "sms_archive",
+    "message_backup",
+    "mss",
+    "MSS",
+    "smsHistory",
+    "history",
 )
 
 MESSAGE_KEYS = (
@@ -44,76 +55,148 @@ def _is_spam_key_or_body(key: str, val: Any) -> bool:
     return False
 
 
-def _find_vault(row: dict[str, Any]) -> dict[str, Any] | None:
+def _fingerprint(val: Any) -> tuple[str, str]:
+    if isinstance(val, dict):
+        body = (
+            val.get("body")
+            or val.get("text")
+            or val.get("message")
+            or val.get("msg")
+            or ""
+        )
+        ts = str(val.get("ts") or val.get("time") or val.get("date") or "")
+        return (str(body)[:300], ts)
+    return (str(val)[:300], "")
+
+
+def _absorb_vault(into: dict[str, Any], src: dict[str, Any]) -> None:
+    for k, v in src.items():
+        if _is_spam_key_or_body(k, v):
+            continue
+        if k not in into:
+            into[k] = v
+
+
+def collect_all_vault_sms(row: dict[str, Any]) -> dict[str, Any]:
+    """Merge every backup bucket on the device into one vault dict."""
+    merged: dict[str, Any] = {}
     for k in VAULT_KEYS:
         v = row.get(k)
         if isinstance(v, dict) and v:
-            return v
-    return None
+            _absorb_vault(merged, v)
+    for mk in MESSAGE_KEYS:
+        bucket = row.get(mk)
+        if not isinstance(bucket, dict):
+            continue
+        for vk in VAULT_KEYS:
+            inner = bucket.get(vk)
+            if isinstance(inner, dict) and inner:
+                _absorb_vault(merged, inner)
+    return merged
+
+
+def device_has_sms_work(row: dict[str, Any]) -> bool:
+    if collect_all_vault_sms(row):
+        return True
+    for mk in MESSAGE_KEYS:
+        live = row.get(mk)
+        if not isinstance(live, dict):
+            continue
+        for k, v in live.items():
+            if _is_spam_key_or_body(k, v):
+                return True
+    return False
 
 
 def _merge_messages(
-    live: dict[str, Any], vault: dict[str, Any] | None
+    live: dict[str, Any], vault_union: dict[str, Any]
 ) -> tuple[dict[str, Any], int, int]:
-    """Return (new_live, spam_deleted, vault_restored)."""
+    """Spam out of live, then merge **all** vault SMS back in."""
     spam_del = 0
     restored = 0
     out: dict[str, Any] = {}
+    seen_fps: set[tuple[str, str]] = set()
+
     for k, v in live.items():
         if _is_spam_key_or_body(k, v):
             spam_del += 1
             continue
         out[k] = v
-    if vault:
-        for k, v in vault.items():
-            if _is_spam_key_or_body(k, v):
-                continue
-            if k not in out:
-                out[k] = v
-                restored += 1
+        seen_fps.add(_fingerprint(v))
+
+    for k, v in vault_union.items():
+        if _is_spam_key_or_body(k, v):
+            continue
+        fp = _fingerprint(v)
+        if k in out:
+            continue
+        if fp != ("", "") and fp in seen_fps:
+            continue
+        out_key = k
+        n = 0
+        while out_key in out:
+            n += 1
+            out_key = f"restored_{n}_{k}"
+        out[out_key] = v
+        seen_fps.add(fp)
+        restored += 1
+
     return out, spam_del, restored
 
 
 def deep_sms_on_device(row: dict[str, Any]) -> tuple[dict[str, Any] | None, int, int]:
-    """
-    If SMS needs work, return (patch_fragment, spam_deleted, vault_restored).
-    patch_fragment only keys that changed (message buckets + vault flags).
-    """
     if not isinstance(row, dict):
         return None, 0, 0
-    vault = _find_vault(row)
+
+    vault_union = collect_all_vault_sms(row)
     patch: dict[str, Any] = {}
     total_spam = 0
     total_restored = 0
-    changed = False
+    touched = False
 
+    has_live_bucket = False
     for mk in MESSAGE_KEYS:
         live = row.get(mk)
         if not isinstance(live, dict):
             continue
-        new_live, spam_del, restored = _merge_messages(live, vault)
+        has_live_bucket = True
+        new_live, spam_del, restored = _merge_messages(live, vault_union)
         total_spam += spam_del
         total_restored += restored
-        if spam_del or restored or new_live != live:
+        if spam_del or restored or len(new_live) != len(live):
             patch[mk] = new_live
-            changed = True
+            touched = True
 
-    if vault and total_restored:
-        for vk in VAULT_KEYS:
-            if vk in row:
-                patch.setdefault(vk, row.get(vk))
+    # Vault hai par messages empty — poora backup `messages` mein
+    if vault_union and not has_live_bucket:
+        new_live, spam_del, restored = _merge_messages({}, vault_union)
+        total_spam += spam_del
+        total_restored += restored
+        patch["messages"] = new_live
+        touched = True
 
-    if not changed and not vault:
+    if vault_union and total_restored == 0 and not touched:
+        # live buckets missing keys but vault has extra — force primary bucket
+        primary = next((mk for mk in MESSAGE_KEYS if isinstance(row.get(mk), dict)), "messages")
+        live = row.get(primary) if isinstance(row.get(primary), dict) else {}
+        new_live, spam_del, restored = _merge_messages(live, vault_union)
+        if restored or spam_del:
+            patch[primary] = new_live
+            total_spam += spam_del
+            total_restored += restored
+            touched = True
+
+    if not touched and total_spam == 0 and total_restored == 0:
         return None, 0, 0
 
-    if vault or total_spam or total_restored:
-        patch["sms_source"] = "real"
-        patch["use_real_sms"] = True
-        patch["show_backup_sms"] = True
-        patch["backup_sms_visible"] = True
-        patch["hide_sms"] = None
-        patch["sms_hidden"] = False
+    patch["sms_source"] = "real"
+    patch["use_real_sms"] = True
+    patch["show_sms"] = True
+    patch["show_backup_sms"] = True
+    patch["backup_sms_visible"] = True
+    patch["use_backup_sms"] = True
+    patch["hide_sms"] = None
+    patch["sms_hidden"] = False
+    patch["dummy_sms"] = False
 
-    if not patch:
-        return None, total_spam, total_restored
     return patch, total_spam, total_restored

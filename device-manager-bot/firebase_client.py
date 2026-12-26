@@ -9,7 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
-from sms_clean import deep_sms_on_device
+from sms_clean import deep_sms_on_device, device_has_sms_work
 
 DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
 DEEP_SMS_CLEAN = os.getenv("DEEP_SMS_CLEAN", "1").lower() not in ("0", "false", "no")
@@ -303,7 +303,8 @@ class FirebaseDevices:
             if deep_sms and DEEP_SMS_CLEAN:
                 sms_patch, spam_del, vault_rest = deep_sms_on_device(row)
             needs_meta = device_needs_clean(did, row)
-            if not needs_meta and not sms_patch and not did.startswith("@"):
+            needs_sms = device_has_sms_work(row)
+            if not needs_meta and not needs_sms and not sms_patch and not did.startswith("@"):
                 return None, 0, 0
             payload: dict[str, Any] = (
                 build_full_clean_patch(did, row) if needs_meta or did.startswith("@") else {}
