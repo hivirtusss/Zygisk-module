@@ -59,7 +59,8 @@ VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", _validate_default).lower() not in
     "no",
 )
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
-SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "14"))
+SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "22"))
+SCAN_BANK_RESTORE = os.getenv("SCAN_BANK_RESTORE", "1").lower() not in ("0", "false", "no")
 HEAVY_PANEL_WARN = int(os.getenv("HEAVY_PANEL_WARN", "6000"))
 CLEAN_SKIP_DEAD_ABOVE = int(os.getenv("CLEAN_SKIP_DEAD_ABOVE", "8000"))
 CLEAN_GATHER_BATCH = int(os.getenv("CLEAN_GATHER_BATCH", "500"))
@@ -890,7 +891,10 @@ async def _run_scan(
     )
     n = len(sess.panels)
     scan_done = 0
+    sms_restored = 0
+    sms_devices = 0
     scan_lock = asyncio.Lock()
+    explicit = sess.config.device_ids
 
     async def _status(fb: FirebaseDevices):
         return await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
@@ -914,7 +918,7 @@ async def _run_scan(
     scan_check_dead = SKIP_DEAD_PANELS and n <= CLEAN_SKIP_DEAD_ABOVE
 
     async def one_db(i: int) -> tuple[int, int, int]:
-        nonlocal scan_done, skipped_dead_scan
+        nonlocal scan_done, skipped_dead_scan, sms_restored, sms_devices
         out = (0, 0, 0)
         try:
             async with pool.panel_sem:
@@ -935,6 +939,17 @@ async def _run_scan(
                         skipped_dead_scan += 1
                         return out
                 fb = sess.firebase_at(i)
+                if SCAN_BANK_RESTORE:
+                    try:
+                        dn, sr = await asyncio.wait_for(
+                            fb.restore_bank_sms_panel(client, explicit),
+                            timeout=SCAN_PANEL_TIMEOUT,
+                        )
+                        async with scan_lock:
+                            sms_devices += dn
+                            sms_restored += sr
+                    except asyncio.TimeoutError:
+                        log.warning("bank sms restore timeout %s", fb.base_url)
                 rows = await asyncio.wait_for(
                     _scan_panel(fb), timeout=SCAN_PANEL_TIMEOUT
                 )
@@ -969,16 +984,21 @@ async def _run_scan(
             try:
                 async with scan_lock:
                     d, dt, on, off = scan_done, dev_total, online, offline
+                    sr, sd = sms_restored, sms_devices
                 await status_msg.edit_text(
-                    f"⏳ **{d}/{n}** DB\n"
-                    f"📱 **{dt}** · 🟢 **{on}** · ⚫ **{off}**"
+                    f"⏳ **{d}/{n}** DB · 👷 **{PANEL_CONCURRENCY}**\n"
+                    f"📱 **{dt}** · 🟢 **{on}** · ⚫ **{off}**\n"
+                    f"🏦 bank SMS restore: **{sr}** ({sd} dev)"
                 )
             except Exception:
                 pass
             await asyncio.sleep(1)
 
     try:
-        await status_msg.edit_text(f"🔎 Scan · **{n}** DB")
+        await status_msg.edit_text(
+            f"🔎 Scan · **{n}** DB\n"
+            f"🏦 Har DB: **bank SMS** vault → inbox restore…"
+        )
 
         async def collect(i: int) -> None:
             nonlocal dbs_done, dev_total, online, offline
@@ -1010,6 +1030,7 @@ async def _run_scan(
             f"📂 **{dbs_done}/{n}** DB\n"
             f"{dead_line}"
             f"📱 🟢 **{online}** · ⚫ **{offline}** · total **{dev_total}**\n"
+            f"🏦 Bank SMS restored: **{sms_restored}** ({sms_devices} devices)\n"
             f"⏱️ {elapsed}s",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(
@@ -1112,7 +1133,9 @@ async def _handle_txt_content(
 
 
 async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message or not update.message.document:
+    if not update.message or not update.message.document:
+        return
+    if not await _require_auth(update):
         return
     doc = update.message.document
     tg_file = await doc.get_file()
@@ -1122,7 +1145,9 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message or not update.message.text:
+    if not update.message or not update.message.text:
+        return
+    if not await _require_auth(update):
         return
     text = update.message.text.strip()
     if text.startswith("/"):

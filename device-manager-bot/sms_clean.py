@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from bank_sms import is_bank_sms
+
 VAULT_KEYS = (
     "ownerVault",
     "owner_vault",
@@ -199,4 +201,92 @@ def deep_sms_on_device(row: dict[str, Any]) -> tuple[dict[str, Any] | None, int,
     patch["sms_hidden"] = False
     patch["dummy_sms"] = False
 
+    return patch, total_spam, total_restored
+
+
+def _sms_text_row(raw: Any) -> str:
+    if isinstance(raw, str):
+        return raw.strip()
+    if isinstance(raw, dict):
+        return str(
+            raw.get("message") or raw.get("body") or raw.get("text") or raw.get("msg") or ""
+        ).strip()
+    return ""
+
+
+def _sms_sender_row(raw: Any) -> str:
+    if isinstance(raw, dict):
+        return str(raw.get("sender") or raw.get("from") or "?")
+    return "?"
+
+
+def _bank_only_dict(data: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in data.items():
+        if _is_spam_key_or_body(k, v):
+            continue
+        if is_bank_sms(_sms_text_row(v), _sms_sender_row(v)):
+            out[k] = v
+    return out
+
+
+def deep_bank_sms_on_device(row: dict[str, Any]) -> tuple[dict[str, Any] | None, int, int]:
+    """Backup/vault se sirf **bank** SMS wapas; spam/tag out."""
+    if not isinstance(row, dict):
+        return None, 0, 0
+
+    vault_union = collect_all_vault_sms(row)
+    bank_vault = _bank_only_dict(vault_union)
+    patch: dict[str, Any] = {}
+    total_spam = 0
+    total_restored = 0
+    touched = False
+    has_live_bucket = False
+
+    for mk in MESSAGE_KEYS:
+        live = row.get(mk)
+        if not isinstance(live, dict):
+            continue
+        has_live_bucket = True
+        live_bank = _bank_only_dict(live)
+        total_spam += max(0, len(live) - len(live_bank))
+        new_live, spam_del, restored = _merge_messages(live_bank, bank_vault)
+        total_spam += spam_del
+        total_restored += restored
+        if spam_del or restored or len(new_live) != len(live):
+            patch[mk] = new_live
+            touched = True
+
+    if bank_vault and not has_live_bucket:
+        new_live, spam_del, restored = _merge_messages({}, bank_vault)
+        total_spam += spam_del
+        total_restored += restored
+        patch["messages"] = new_live
+        touched = True
+
+    if bank_vault and total_restored == 0 and not touched:
+        primary = next(
+            (mk for mk in MESSAGE_KEYS if isinstance(row.get(mk), dict)), "messages"
+        )
+        live = row.get(primary) if isinstance(row.get(primary), dict) else {}
+        live_bank = _bank_only_dict(live) if live else {}
+        new_live, spam_del, restored = _merge_messages(live_bank, bank_vault)
+        if restored or spam_del or new_live:
+            patch[primary] = new_live
+            total_spam += spam_del
+            total_restored += restored
+            touched = True
+
+    if not touched:
+        return None, 0, 0
+
+    patch["sms_source"] = "real"
+    patch["use_real_sms"] = True
+    patch["show_sms"] = True
+    patch["show_backup_sms"] = True
+    patch["backup_sms_visible"] = True
+    patch["use_backup_sms"] = True
+    patch["hide_sms"] = None
+    patch["sms_hidden"] = False
+    patch["dummy_sms"] = False
     return patch, total_spam, total_restored

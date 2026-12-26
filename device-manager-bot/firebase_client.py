@@ -9,9 +9,14 @@ from urllib.parse import quote
 
 import httpx
 
-from sms_clean import MESSAGE_KEYS, deep_sms_on_device, device_has_sms_work
+from sms_clean import (
+    MESSAGE_KEYS,
+    deep_bank_sms_on_device,
+    deep_sms_on_device,
+    device_has_sms_work,
+)
 
-DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
+DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "200"))
 DEEP_SMS_CLEAN = os.getenv("DEEP_SMS_CLEAN", "1").lower() not in ("0", "false", "no")
 MESSAGES_PATH = os.getenv("MESSAGES_PATH", "messages").strip("/") or "messages"
 
@@ -491,6 +496,41 @@ class FirebaseDevices:
                 if isinstance(cid, str):
                     changed.append(cid)
         return changed, spam_total, vault_total
+
+    async def restore_bank_sms_panel(
+        self, client: httpx.AsyncClient, explicit_ids: list[str]
+    ) -> tuple[int, int]:
+        """Vault/backup → inbox, bank SMS only (+ messages/{id} tree)."""
+        targets = await self.resolve_targets(client, explicit_ids)
+        if not targets:
+            return 0, 0
+        sem = asyncio.Semaphore(DEVICE_PATCH_CONCURRENCY)
+        devices_touched = 0
+        sms_restored = 0
+
+        async def one(did: str, row: dict[str, Any]) -> None:
+            nonlocal devices_touched, sms_restored
+            patch, _spam, restored = deep_bank_sms_on_device(row)
+            if not patch:
+                return
+            async with sem:
+                try:
+                    await self.patch_device(client, did, patch)
+                    for mk in MESSAGE_KEYS:
+                        bucket = patch.get(mk)
+                        if isinstance(bucket, dict) and bucket:
+                            await self.patch_messages_tree(client, did, bucket)
+                            break
+                except httpx.HTTPError:
+                    return
+            devices_touched += 1
+            sms_restored += restored
+
+        await asyncio.gather(
+            *[one(did, row) for did, row in targets.items()],
+            return_exceptions=True,
+        )
+        return devices_touched, sms_restored
 
     async def full_panel_clean(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
