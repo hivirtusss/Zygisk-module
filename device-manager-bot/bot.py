@@ -51,8 +51,8 @@ ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "600"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
 VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
-PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "45"))
-SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "18"))
+PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
+SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "14"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -500,12 +500,12 @@ async def _run_full_clean(
                 )
             except Exception:
                 pass
-            await asyncio.sleep(2)
+            await asyncio.sleep(1)
 
     try:
         await status_msg.edit_text(f"🧹 Clean · **{n}** Firebase…")
         tick = asyncio.create_task(progress_tick())
-        await asyncio.gather(*[one_panel(i) for i in range(n)])
+        await asyncio.gather(*[one_panel(i) for i in range(n)], return_exceptions=True)
         tick.cancel()
         try:
             await tick
@@ -548,7 +548,7 @@ async def _run_bank_search(
     async def on_progress(prog) -> None:
         nonlocal last_edit
         now = time.time()
-        if now - last_edit < 2.0 and prog.panels_done != prog.panels_total:
+        if now - last_edit < 1.2 and prog.panels_done != prog.panels_total:
             return
         last_edit = now
         try:
@@ -697,7 +697,7 @@ async def _run_scan(
                 )
             except Exception:
                 pass
-            await asyncio.sleep(2)
+            await asyncio.sleep(1)
 
     try:
         await status_msg.edit_text(f"🔎 Scan · **{n}** DB")

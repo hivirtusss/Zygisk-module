@@ -8,11 +8,11 @@ from typing import AsyncIterator
 
 import httpx
 
-PANEL_CONCURRENCY = int(os.getenv("WORKER_PANEL_CONCURRENCY", "120"))
-MAX_PARALLEL_CHATS = int(os.getenv("MAX_PARALLEL_CHATS", "10"))
-HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT_SEC", "25"))
-HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "300"))
-DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "40"))
+PANEL_CONCURRENCY = int(os.getenv("WORKER_PANEL_CONCURRENCY", "150"))
+MAX_PARALLEL_CHATS = int(os.getenv("MAX_PARALLEL_CHATS", "12"))
+HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT_SEC", "18"))
+HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "400"))
+DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "48"))
 JOB_SLOT_WAIT_SEC = float(os.getenv("JOB_SLOT_WAIT_SEC", "3"))
 
 
@@ -32,7 +32,7 @@ class WorkerPool:
             max_connections=HTTP_MAX_CONNECTIONS,
             max_keepalive_connections=min(HTTP_MAX_CONNECTIONS, 150),
         )
-        timeout = httpx.Timeout(HTTP_TIMEOUT, connect=8.0)
+        timeout = httpx.Timeout(HTTP_TIMEOUT, connect=5.0)
         self.client = httpx.AsyncClient(timeout=timeout, limits=limits)
 
     async def stop(self) -> None:
