@@ -23,7 +23,7 @@ from firebase_client import FirebaseDevices, online_status
 
 IST = ZoneInfo("Asia/Kolkata")
 
-PANEL_PARALLEL = int(os.getenv("SEARCH_PANEL_PARALLEL", "100"))
+PANEL_PARALLEL = int(os.getenv("SEARCH_PANEL_PARALLEL", "60"))
 DEVICE_BATCH = int(os.getenv("SEARCH_DEVICE_BATCH", "18"))
 SEARCH_PANEL_TIMEOUT = float(os.getenv("SEARCH_PANEL_TIMEOUT_SEC", "20"))
 SMS_LIMIT = {1: 550, 3: 900, 7: 1200, 15: 1600, 30: 2000, 0: 2500}

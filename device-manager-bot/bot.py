@@ -59,6 +59,7 @@ VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", _validate_default).lower() not in
 )
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
 SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "14"))
+HEAVY_PANEL_WARN = int(os.getenv("HEAVY_PANEL_WARN", "6000"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -443,9 +444,22 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             )
         )
         return
+    n_clean = len(sess.panels)
+    force = bool(context.args and context.args[0].lower() in ("go", "force", "all"))
+    if n_clean > HEAVY_PANEL_WARN and not force:
+        await telegram_retry(
+            lambda: update.message.reply_text(
+                f"⚠️ **{n_clean}** Firebase — poora clean VPS ko slow kar sakta hai.\n\n"
+                "Pehle **`/search`** / chhoti list try karo.\n"
+                "Phir bhi clean: **`/clean go`**\n"
+                "Rokna: **`/cancel`**",
+                parse_mode="Markdown",
+            )
+        )
+        return
     msg = await telegram_retry(
         lambda: update.message.reply_text(
-            f"🧹 Clean start — **{len(sess.panels)}** Firebase…"
+            f"🧹 Clean start — **{n_clean}** Firebase…"
         )
     )
     chat_id = update.effective_chat.id
