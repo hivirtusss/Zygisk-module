@@ -128,8 +128,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     await update.message.reply_text(
         "**Firebase Panel Manager**\n\n"
-        "`/set`  →  panel list load karo\n"
-        "`.txt`  →  har line ek Firebase URL\n\n"
+        "**.txt bhejo** (merged bhi) — URLs auto fetch\n"
+        "`/set` optional\n\n"
         "**Actions**\n"
         "• Clean device — real battery & SMS\n"
         "• Clean ALL tags — @ tags hatao, real device id\n"
@@ -143,37 +143,36 @@ async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
     context.chat_data[AWAITING_TXT] = True
-    context.chat_data.pop(PANELS_KEY, None)
-    context.chat_data.pop(CONFIG_KEY, None)
+    if context.args:
+        text = " ".join(context.args)
+        await _handle_txt_content(update, context, text)
+        return
     await update.message.reply_text(
-        "Theek hai. Ab `.txt` file bhejo — jitni bhi **valid** Firebase URL hon, add ho jayengi.",
+        "**.txt bhejo** — puri file / merged, URLs khud nikalenge",
         parse_mode="Markdown",
     )
 
 
-async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message or not update.message.document:
+async def _handle_txt_content(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, text: str
+) -> None:
+    if not update.message:
         return
-    if not context.chat_data.get(AWAITING_TXT):
-        await update.message.reply_text("Pehle `/set` command bhejo, phir txt file.", parse_mode="Markdown")
-        return
-
-    doc = update.message.document
-    if not (doc.file_name or "").lower().endswith(".txt"):
-        await update.message.reply_text("Sirf `.txt` file bhejo.", parse_mode="Markdown")
-        return
-
-    tg = doc.get_file()
-    raw = await tg.download_as_bytearray()
     try:
-        cfg = parse_txt(raw.decode("utf-8", errors="replace"))
+        cfg = parse_txt(text)
     except ValueError as e:
-        await update.message.reply_text(f"Txt error: {e}")
+        await update.message.reply_text(f"Parse error: {e}")
         return
+
+    found = len(cfg.panels)
+    await update.message.reply_text(
+        f"Found **{found}** Firebase URL — check ho rahi hain…",
+        parse_mode="Markdown",
+    )
 
     path = cfg.devices_path or DEFAULT_DEVICES_PATH
     checks: list[PanelCheck] = []
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=45.0) as client:
         for panel in cfg.panels:
             checks.append(
                 await validate_panel(client, panel.url, panel.auth, path)
@@ -183,9 +182,9 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     bad = [c for c in checks if not c.ok]
 
     if not ok_checks:
-        lines = ["Koi valid Firebase nahi mila.\n"]
-        for c in bad:
-            lines.append(f"• `{c.url}` — {c.detail}")
+        lines = ["Koi valid Firebase nahi.\n"]
+        for c in bad[:8]:
+            lines.append(f"• `{c.label}` — {c.detail}")
         await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
         return
 
@@ -197,21 +196,44 @@ async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     context.chat_data[CONFIG_KEY] = sess
     context.chat_data[AWAITING_TXT] = False
 
-    msg = [f"**Added {len(ok_checks)} Firebase** (valid / reachable)\n"]
+    msg = [f"**Added {len(ok_checks)} Firebase** ✓\n"]
     for i, c in enumerate(ok_checks, 1):
-        cnt = f", `{c.device_count}` devices" if c.device_count is not None else ""
-        msg.append(f"{i}) `{c.label}`{cnt}")
+        cnt = f" · {c.device_count} dev" if c.device_count is not None else ""
+        msg.append(f"**{i})** `{c.label}`{cnt}")
     if bad:
-        msg.append(f"\nSkipped invalid: **{len(bad)}**")
-        for c in bad[:5]:
-            msg.append(f"• {c.detail}: `{c.label}`")
-    msg.append("\nSelect which Firebase to manage:")
+        msg.append(f"\nSkip: **{len(bad)}** invalid")
+    msg.append("\nFirebase select karo:")
 
     await update.message.reply_text(
         "\n".join(msg),
         parse_mode="Markdown",
         reply_markup=_panel_select_menu(stored),
     )
+
+
+async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message or not update.message.document:
+        return
+
+    doc = update.message.document
+    await update.message.reply_text("File read ho rahi hai…")
+
+    tg_file = await doc.get_file()
+    raw = bytes(await tg_file.download_as_bytearray())
+    text = raw.decode("utf-8", errors="replace")
+    context.chat_data[AWAITING_TXT] = True
+    await _handle_txt_content(update, context, text)
+
+
+async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message or not update.message.text:
+        return
+    text = update.message.text.strip()
+    if text.startswith("/"):
+        return
+    if "firebaseio.com" not in text and "firebasedatabase.app" not in text:
+        return
+    await _handle_txt_content(update, context, text)
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -358,6 +380,9 @@ def main() -> None:
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("set", cmd_set))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
+    app.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, on_text)
+    )
     app.add_handler(CallbackQueryHandler(on_callback))
     log.info("Bot starting (allowed chats: %s)", ALLOWED or "ALL")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
