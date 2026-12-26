@@ -23,6 +23,36 @@ DUMMY_PATCH: dict[str, Any] = {
     "power": "off",
 }
 
+TAG_FIELDS = ("tag", "tags", "user_tag", "mark", "marked", "label", "owner_tag", "device_tag")
+
+
+def has_tag(row: dict[str, Any], device_id: str) -> bool:
+    if device_id.startswith("@"):
+        return True
+    for k in TAG_FIELDS:
+        v = row.get(k)
+        if v is None:
+            continue
+        if isinstance(v, str) and v.strip():
+            return True
+        if isinstance(v, list) and len(v) > 0:
+            return True
+    return False
+
+
+def power_label(row: dict[str, Any]) -> str:
+    p = row.get("power") or row.get("device_power") or row.get("status")
+    if p is None:
+        online = row.get("online")
+        if online is False:
+            return "OFF"
+        if online is True:
+            return "ON"
+        return "—"
+    if str(p).lower() in ("off", "false", "0"):
+        return "OFF"
+    return "ON"
+
 
 def is_dummy_node(data: dict[str, Any]) -> bool:
     if data.get("dummy") is True:
@@ -145,14 +175,33 @@ class FirebaseDevices:
 
     async def status_report(
         self, client: httpx.AsyncClient, explicit_ids: list[str], threshold_sec: int
-    ) -> list[tuple[str, str, str]]:
+    ) -> list[tuple[str, str, str, str]]:
         targets = await self.resolve_targets(client, explicit_ids)
         if explicit_ids:
             for did in explicit_ids:
                 if did not in targets:
                     targets[did] = {}
-        lines: list[tuple[str, str, str]] = []
+        lines: list[tuple[str, str, str, str]] = []
         for did, row in sorted(targets.items()):
             mode = "dummy" if is_dummy_node(row) else "clean"
-            lines.append((did, online_status(row, threshold_sec), mode))
+            lines.append((did, online_status(row, threshold_sec), mode, power_label(row)))
         return lines
+
+    async def clean_tags(
+        self, client: httpx.AsyncClient, explicit_ids: list[str]
+    ) -> list[str]:
+        """Remove @ / tag fields on all targets and apply clean mode."""
+        targets = await self.resolve_targets(client, explicit_ids)
+        if explicit_ids:
+            for did in explicit_ids:
+                if did not in targets:
+                    targets[did] = {}
+        changed: list[str] = []
+        for did in targets:
+            payload: dict[str, Any] = dict(CLEAN_PATCH)
+            for k in TAG_FIELDS:
+                payload[k] = None
+            payload["tag_cleared"] = True
+            await self.patch_device(client, did, payload)
+            changed.append(did)
+        return changed

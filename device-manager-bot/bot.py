@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Telegram bot: upload .txt with Firebase URL → Clean / Dummy devices."""
+"""Telegram bot: /set → txt (multi Firebase) → select panel → clean / status / clean tags."""
 from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 from dotenv import load_dotenv
@@ -19,7 +19,8 @@ from telegram.ext import (
 )
 
 from firebase_client import FirebaseDevices
-from txt_parser import UploadConfig, parse_txt
+from firebase_validate import PanelCheck, validate_panel
+from txt_parser import FirebasePanel, UploadConfig, parse_txt
 
 load_dotenv()
 
@@ -38,7 +39,10 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 
-SESSION_KEY = "upload_config"
+AWAITING_TXT = "awaiting_txt"
+PANELS_KEY = "panels"
+CONFIG_KEY = "upload_config"
+SELECTED_KEY = "selected_panel"
 
 
 def _allowed(update: Update) -> bool:
@@ -58,46 +62,87 @@ async def _deny(update: Update) -> None:
 
 
 @dataclass
+class StoredPanel:
+    url: str
+    auth: str | None
+    label: str
+    device_count: int | None = None
+
+
+@dataclass
 class Session:
     config: UploadConfig
+    panels: list[StoredPanel] = field(default_factory=list)
 
-    def firebase(self) -> FirebaseDevices:
+    def firebase_at(self, index: int) -> FirebaseDevices:
+        p = self.panels[index]
         path = self.config.devices_path or DEFAULT_DEVICES_PATH
-        return FirebaseDevices(self.config.firebase_url, self.config.auth, path)
+        return FirebaseDevices(p.url, p.auth, path)
 
 
-def _menu() -> InlineKeyboardMarkup:
+def _panel_select_menu(panels: list[StoredPanel]) -> InlineKeyboardMarkup:
+    rows = []
+    for i, p in enumerate(panels):
+        cnt = f" ({p.device_count} dev)" if p.device_count is not None else ""
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    f"{i + 1}) {p.label}{cnt}",
+                    callback_data=f"sel:{i}",
+                )
+            ]
+        )
+    return InlineKeyboardMarkup(rows)
+
+
+def _action_menu(panel_index: int) -> InlineKeyboardMarkup:
+    p = str(panel_index)
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton("Clean device", callback_data="act:clean"),
-                InlineKeyboardButton("Dummy device", callback_data="act:dummy"),
+                InlineKeyboardButton("Clean device", callback_data=f"act:clean:{p}"),
             ],
             [
-                InlineKeyboardButton("Online / Offline", callback_data="act:status"),
+                InlineKeyboardButton("Clean @ tags", callback_data=f"act:tags:{p}"),
+            ],
+            [
+                InlineKeyboardButton("Online / Offline", callback_data=f"act:status:{p}"),
+            ],
+            [
+                InlineKeyboardButton("← Firebase list", callback_data="nav:panels"),
             ],
         ]
     )
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update):
-        await _deny(update)
+    if not _allowed(update) or not update.message:
         return
     await update.message.reply_text(
-        "Device manager bot\n\n"
-        "Send a .txt file with your Firebase panel URL.\n\n"
-        "Example:\n"
+        "Panel manager bot\n\n"
+        "1) `/set` likho\n"
+        "2) `.txt` bhejo — har line par ek Firebase URL (valid hone chahiye)\n"
+        "3) List se apna Firebase number choose karo\n"
+        "4) Clean device / Clean @ tags / Online–Offline\n\n"
+        "Txt example:\n"
         "```\n"
-        "https://your-project-default-rtdb.firebaseio.com\n"
-        "AUTH=KEY-xxxx  (optional)\n"
-        "DEVICES_PATH=devices  (optional)\n"
-        "device-id-1  (optional lines)\n"
-        "```\n\n"
-        "Then pick:\n"
-        "• Clean device — URL par jo dummy hain, real battery + real SMS (clean mode)\n"
-        "• Dummy device — off + dummy battery/SMS\n"
-        "• Online / Offline — live status\n",
+        "https://project1-default-rtdb.firebaseio.com\n"
+        "https://project2-default-rtdb.firebaseio.com|KEY-optional\n"
+        "AUTH=KEY-global\n"
+        "DEVICES_PATH=devices\n"
+        "```",
+        parse_mode="Markdown",
+    )
+
+
+async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    context.chat_data[AWAITING_TXT] = True
+    context.chat_data.pop(PANELS_KEY, None)
+    context.chat_data.pop(CONFIG_KEY, None)
+    await update.message.reply_text(
+        "Theek hai. Ab `.txt` file bhejo — jitni bhi **valid** Firebase URL hon, add ho jayengi.",
         parse_mode="Markdown",
     )
 
@@ -105,28 +150,63 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message or not update.message.document:
         return
-    doc = update.message.document
-    name = (doc.file_name or "").lower()
-    if not name.endswith(".txt"):
-        await update.message.reply_text("Sirf .txt file bhejo.")
+    if not context.chat_data.get(AWAITING_TXT):
+        await update.message.reply_text("Pehle `/set` command bhejo, phir txt file.", parse_mode="Markdown")
         return
+
+    doc = update.message.document
+    if not (doc.file_name or "").lower().endswith(".txt"):
+        await update.message.reply_text("Sirf `.txt` file bhejo.", parse_mode="Markdown")
+        return
+
     tg = doc.get_file()
     raw = await tg.download_as_bytearray()
     try:
         cfg = parse_txt(raw.decode("utf-8", errors="replace"))
     except ValueError as e:
-        await update.message.reply_text(f"Txt parse error: {e}")
+        await update.message.reply_text(f"Txt error: {e}")
         return
 
-    context.chat_data[SESSION_KEY] = Session(config=cfg)
-    ids = cfg.device_ids
-    extra = f"\nDevice lines: {len(ids)}" if ids else "\n(No device IDs — poora `devices` path use hoga)"
+    path = cfg.devices_path or DEFAULT_DEVICES_PATH
+    checks: list[PanelCheck] = []
+    async with httpx.AsyncClient() as client:
+        for panel in cfg.panels:
+            checks.append(
+                await validate_panel(client, panel.url, panel.auth, path)
+            )
+
+    ok_checks = [c for c in checks if c.ok]
+    bad = [c for c in checks if not c.ok]
+
+    if not ok_checks:
+        lines = ["Koi valid Firebase nahi mila.\n"]
+        for c in bad:
+            lines.append(f"• `{c.url}` — {c.detail}")
+        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+        return
+
+    stored = [
+        StoredPanel(url=c.url, auth=c.auth, label=c.label, device_count=c.device_count)
+        for c in ok_checks
+    ]
+    sess = Session(config=cfg, panels=stored)
+    context.chat_data[CONFIG_KEY] = sess
+    context.chat_data[AWAITING_TXT] = False
+
+    msg = [f"**Added {len(ok_checks)} Firebase** (valid / reachable)\n"]
+    for i, c in enumerate(ok_checks, 1):
+        cnt = f", `{c.device_count}` devices" if c.device_count is not None else ""
+        msg.append(f"{i}) `{c.label}`{cnt}")
+    if bad:
+        msg.append(f"\nSkipped invalid: **{len(bad)}**")
+        for c in bad[:5]:
+            msg.append(f"• {c.detail}: `{c.label}`")
+    msg.append("\nSelect which Firebase to manage:")
+
     await update.message.reply_text(
-        f"Loaded panel:\n`{cfg.firebase_url}`\n"
-        f"Path: `{cfg.devices_path or DEFAULT_DEVICES_PATH}`"
-        f"{extra}\n\nChoose action:",
+        "\n".join(msg),
         parse_mode="Markdown",
-        reply_markup=_menu(),
+        reply_markup=_panel_select_menu(stored),
     )
 
 
@@ -139,14 +219,47 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     await q.answer()
 
-    sess: Session | None = context.chat_data.get(SESSION_KEY)
-    if not sess:
-        await q.edit_message_text("Pehle .txt file bhejo (Firebase URL).")
+    sess: Session | None = context.chat_data.get(CONFIG_KEY)
+    if not sess and not q.data.startswith("nav:"):
+        await q.edit_message_text("Pehle `/set` → txt file bhejo.", parse_mode="Markdown")
         return
 
-    action = q.data.split(":", 1)[-1]
-    fb = sess.firebase()
+    data = q.data
+
+    if data == "nav:panels":
+        if not sess:
+            return
+        await q.edit_message_text(
+            "Select which Firebase to manage:",
+            reply_markup=_panel_select_menu(sess.panels),
+        )
+        return
+
+    if data.startswith("sel:"):
+        idx = int(data.split(":")[1])
+        if not sess or idx < 0 or idx >= len(sess.panels):
+            await q.answer("Invalid selection", show_alert=True)
+            return
+        context.chat_data[SELECTED_KEY] = idx
+        p = sess.panels[idx]
+        await q.edit_message_text(
+            f"**{idx + 1}) {p.label}**\n`{p.url}`\n\nSelect operation:",
+            parse_mode="Markdown",
+            reply_markup=_action_menu(idx),
+        )
+        return
+
+    if not data.startswith("act:") or not sess:
+        return
+
+    parts = data.split(":")
+    if len(parts) != 3:
+        return
+    _, action, idx_s = parts
+    idx = int(idx_s)
+    fb = sess.firebase_at(idx)
     explicit = sess.config.device_ids
+    panel = sess.panels[idx]
 
     await q.edit_message_text("Processing…")
 
@@ -155,48 +268,54 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             if action == "clean":
                 changed = await fb.clean_dummy_devices(client, explicit)
                 if not changed:
-                    text = "Koi dummy device nahi mili (ya list khali)."
+                    text = "Koi dummy device nahi mili — sab pehle se clean ho sakti hain."
                 else:
                     text = (
-                        f"Clean done ({len(changed)}):\n"
-                        + "\n".join(f"• `{d}` → real battery, real SMS, power on" for d in changed[:40])
+                        f"**Clean device** — {panel.label}\n"
+                        f"Real battery + real SMS ({len(changed)}):\n"
+                        + "\n".join(f"• `{d}`" for d in changed[:45])
                     )
-                    if len(changed) > 40:
-                        text += f"\n… +{len(changed) - 40} more"
-            elif action == "dummy":
-                changed = await fb.make_dummy_devices(client, explicit)
-                if not changed:
-                    text = "Koi device patch nahi hui — URL / path check karo."
-                else:
-                    text = (
-                        f"Dummy done ({len(changed)}):\n"
-                        + "\n".join(f"• `{d}` → dummy battery/SMS, power off" for d in changed[:40])
-                    )
-                    if len(changed) > 40:
-                        text += f"\n… +{len(changed) - 40} more"
+                    if len(changed) > 45:
+                        text += f"\n…+{len(changed) - 45}"
+            elif action == "tags":
+                changed = await fb.clean_tags(client, explicit)
+                text = (
+                    f"**Clean @ tags** — {panel.label}\n"
+                    f"Tags hata kar clean mode ({len(changed)}):\n"
+                    + "\n".join(f"• `{d}`" for d in changed[:45])
+                )
+                if len(changed) > 45:
+                    text += f"\n…+{len(changed) - 45}"
             elif action == "status":
                 rows = await fb.status_report(client, explicit, ONLINE_THRESHOLD)
                 if not rows:
                     text = "Koi device nahi mili."
                 else:
-                    on = sum(1 for _, st, _ in rows if st == "online")
+                    on = sum(1 for _, st, _, _ in rows if st == "online")
+                    off_pwr = sum(1 for _, _, _, pw in rows if pw == "OFF")
                     lines = [
-                        f"`{did}` — {st.upper()} ({mode})"
-                        for did, st, mode in rows[:50]
+                        f"`{did}` {st} | power {pw} | {mode}"
+                        for did, st, mode, pw in rows[:40]
                     ]
-                    text = f"Status ({on} online / {len(rows)} total):\n" + "\n".join(lines)
-                    if len(rows) > 50:
-                        text += f"\n… +{len(rows) - 50} more"
+                    text = (
+                        f"**Online / Offline** — {panel.label}\n"
+                        f"Live: {on} online | Power OFF: {off_pwr} | Total: {len(rows)}\n\n"
+                        + "\n".join(lines)
+                    )
+                    if len(rows) > 40:
+                        text += f"\n…+{len(rows) - 40}"
             else:
                 text = "Unknown action."
+
+        await q.edit_message_text(
+            text, parse_mode="Markdown", reply_markup=_action_menu(idx)
+        )
     except httpx.HTTPError as e:
         log.exception("firebase")
-        text = f"Firebase HTTP error: {e}"
-    except Exception as e:
-        log.exception("action")
-        text = f"Error: {e}"
-
-    await q.edit_message_text(text, parse_mode="Markdown", reply_markup=_menu())
+        await q.edit_message_text(
+            f"Firebase error: {e}\n",
+            reply_markup=_action_menu(idx),
+        )
 
 
 def main() -> None:
@@ -205,6 +324,7 @@ def main() -> None:
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_start))
+    app.add_handler(CommandHandler("set", cmd_set))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
     app.add_handler(CallbackQueryHandler(on_callback))
     log.info("Bot starting (allowed chats: %s)", ALLOWED or "ALL")

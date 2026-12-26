@@ -1,4 +1,4 @@
-"""Parse uploaded .txt into Firebase base URL, auth, and optional device IDs."""
+"""Parse uploaded .txt: multiple Firebase URLs + optional global AUTH."""
 from __future__ import annotations
 
 import re
@@ -6,25 +6,40 @@ from dataclasses import dataclass
 
 
 @dataclass
+class FirebasePanel:
+    url: str
+    auth: str | None = None
+
+
+@dataclass
 class UploadConfig:
-    firebase_url: str
-    auth: str | None
-    device_ids: list[str]
+    panels: list[FirebasePanel]
     devices_path: str | None
+    device_ids: list[str]
 
 
 def _norm_url(raw: str) -> str:
     u = raw.strip().rstrip("/")
+    if "|" in u:
+        u = u.split("|", 1)[0].strip().rstrip("/")
     if not u.startswith("http"):
-        raise ValueError(f"Invalid Firebase URL line: {raw!r}")
+        raise ValueError(f"Invalid Firebase URL: {raw!r}")
     return u
 
 
+def _split_url_auth(line: str) -> tuple[str, str | None]:
+    s = line.strip()
+    if "|" in s:
+        url_part, auth_part = s.split("|", 1)
+        return _norm_url(url_part), auth_part.strip() or None
+    return _norm_url(s), None
+
+
 def parse_txt(content: str) -> UploadConfig:
-    firebase_url: str | None = None
-    auth: str | None = None
+    global_auth: str | None = None
     devices_path: str | None = None
     device_ids: list[str] = []
+    panels: list[FirebasePanel] = []
 
     for line in content.splitlines():
         s = line.strip()
@@ -32,32 +47,24 @@ def parse_txt(content: str) -> UploadConfig:
             continue
         upper = s.upper()
         if upper.startswith("AUTH=") or upper.startswith("FIREBASE_KEY="):
-            auth = s.split("=", 1)[1].strip() or None
+            global_auth = s.split("=", 1)[1].strip() or None
             continue
         if upper.startswith("DEVICES_PATH=") or upper.startswith("PATH="):
             devices_path = s.split("=", 1)[1].strip().strip("/") or None
             continue
-        if upper.startswith("FIREBASE_URL="):
-            firebase_url = _norm_url(s.split("=", 1)[1])
-            continue
         if s.startswith("http://") or s.startswith("https://"):
-            if firebase_url is None:
-                firebase_url = _norm_url(s)
-            else:
-                device_ids.append(s)
+            url, line_auth = _split_url_auth(s)
+            panels.append(FirebasePanel(url=url, auth=line_auth or global_auth))
             continue
-        if re.match(r"^[A-Za-z0-9_\-./]+$", s):
+        if re.match(r"^[A-Za-z0-9_@.\-]+$", s) and not s.startswith("@"):
+            device_ids.append(s)
+            continue
+        if s.startswith("@"):
             device_ids.append(s)
             continue
         raise ValueError(f"Unrecognized line: {line!r}")
 
-    if not firebase_url:
-        raise ValueError(
-            "No Firebase URL in file. Put URL on first line or FIREBASE_URL=..."
-        )
-    return UploadConfig(
-        firebase_url=firebase_url,
-        auth=auth,
-        device_ids=device_ids,
-        devices_path=devices_path,
-    )
+    if not panels:
+        raise ValueError("Koi Firebase URL nahi — har line par https://... firebase URL")
+
+    return UploadConfig(panels=panels, devices_path=devices_path, device_ids=device_ids)
