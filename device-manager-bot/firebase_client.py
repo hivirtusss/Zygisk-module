@@ -86,6 +86,19 @@ def build_full_clean_patch(device_id: str, row: dict[str, Any]) -> dict[str, Any
     payload["display_id"] = rid
     for k in TAG_FIELDS:
         payload[k] = None
+    for preserve in (
+        "online",
+        "last_seen",
+        "lastSeen",
+        "lastseen",
+        "ts",
+        "heartbeat",
+        "power",
+        "battery",
+        "last_heartbeat",
+        "updated_at",
+    ):
+        payload.pop(preserve, None)
     for k, v in row.items():
         if isinstance(v, str) and v.strip().startswith("@"):
             payload[k] = None
@@ -156,24 +169,70 @@ def is_dummy_node(data: dict[str, Any]) -> bool:
     return False
 
 
-def online_status(data: dict[str, Any], threshold_sec: int) -> str:
-    now_ms = int(time.time() * 1000)
-    last = data.get("last_seen") or data.get("lastSeen") or data.get("ts") or data.get("heartbeat")
-    if last is None:
-        online_flag = data.get("online")
-        if online_flag is True:
+def _truthy_online(val: Any) -> bool:
+    if val is True:
+        return True
+    if isinstance(val, (int, float)) and val == 1:
+        return True
+    if isinstance(val, str):
+        return val.strip().lower() in ("true", "1", "yes", "online", "on", "connected", "active")
+    return False
+
+
+def _explicit_online_status(data: dict[str, Any]) -> str | None:
+    """Virtus panels often keep `online: true` even when last_seen is old."""
+    for key in ("online", "isOnline", "is_online", "device_online", "connected"):
+        if key not in data:
+            continue
+        v = data.get(key)
+        if _truthy_online(v):
             return "online"
-        if online_flag is False:
+        if v is False or (isinstance(v, str) and v.strip().lower() in ("false", "0", "offline", "off")):
             return "offline"
+    for key in ("status", "device_status", "connection", "conn"):
+        v = data.get(key)
+        if isinstance(v, str):
+            low = v.strip().lower()
+            if low in ("online", "on", "connected", "active"):
+                return "online"
+            if low in ("offline", "off", "disconnected", "inactive"):
+                return "offline"
+    return None
+
+
+def online_status(data: dict[str, Any], threshold_sec: int) -> str:
+    flagged = _explicit_online_status(data)
+    if flagged == "online":
+        return "online"
+    if flagged == "offline":
         return "offline"
+
+    now_ms = int(time.time() * 1000)
+    last = (
+        data.get("last_seen")
+        or data.get("lastSeen")
+        or data.get("lastseen")
+        or data.get("ts")
+        or data.get("heartbeat")
+        or data.get("last_heartbeat")
+        or data.get("updated_at")
+    )
+    if last is None:
+        return flagged if flagged else "offline"
+
     try:
         last_f = float(last)
     except (TypeError, ValueError):
-        return "offline"
+        return flagged if flagged else "offline"
     if last_f < 1e12:
         last_f *= 1000
     age = (now_ms - last_f) / 1000.0
-    return "online" if age <= threshold_sec else "offline"
+    if age <= threshold_sec:
+        return "online"
+    # Stale heartbeat — honour panel `online: true` (common on Virtus DBs)
+    if flagged is None and _truthy_online(data.get("online")):
+        return "online"
+    return flagged if flagged else "offline"
 
 
 class FirebaseDevices:

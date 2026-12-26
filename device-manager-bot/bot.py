@@ -41,7 +41,7 @@ ALLOWED = {
     if x.strip().isdigit()
 }
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
+ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "600"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
 VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
@@ -210,7 +210,10 @@ async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     sess = _get_session(context)
     if not sess:
-        await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase URL list).")
+        await update.message.reply_text(
+            "Pehle **`.txt` file** bhejo (clip → file).\n"
+            "Load hone ke baad `/on` / `/clean`."
+        )
         return
     await update.message.reply_text(
         f"🔎 **Scan** · saari loaded Firebase ({len(sess.panels)})\n\n"
