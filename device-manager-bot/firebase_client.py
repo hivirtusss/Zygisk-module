@@ -9,10 +9,11 @@ from urllib.parse import quote
 
 import httpx
 
-from sms_clean import deep_sms_on_device, device_has_sms_work
+from sms_clean import MESSAGE_KEYS, deep_sms_on_device, device_has_sms_work
 
 DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
 DEEP_SMS_CLEAN = os.getenv("DEEP_SMS_CLEAN", "1").lower() not in ("0", "false", "no")
+MESSAGES_PATH = os.getenv("MESSAGES_PATH", "messages").strip("/") or "messages"
 
 # Metadata only — never overwrite power/online/last_seen or SMS backup trees.
 CLEAN_META: dict[str, Any] = {
@@ -323,6 +324,25 @@ class FirebaseDevices:
         r = await client.patch(self._device_url(device_id), json=payload, timeout=self.timeout)
         r.raise_for_status()
 
+    async def patch_messages_tree(
+        self, client: httpx.AsyncClient, device_id: str, messages: dict[str, Any]
+    ) -> None:
+        """Search reads `messages/{id}` — mirror restored inbox here after clean."""
+        if not messages:
+            return
+        enc = quote(device_id, safe="")
+        for auth_try in (True, False):
+            qs = self._auth_qs() if auth_try and self.auth else ""
+            url = f"{self.base_url}/{MESSAGES_PATH}/{enc}.json{qs}"
+            try:
+                r = await client.patch(url, json=messages, timeout=self.timeout)
+            except httpx.HTTPError:
+                continue
+            if r.status_code in (401, 403, 423) and self.auth and auth_try:
+                continue
+            if r.status_code < 400:
+                return
+
     async def put_device(
         self, client: httpx.AsyncClient, device_id: str, payload: dict[str, Any]
     ) -> None:
@@ -415,9 +435,21 @@ class FirebaseDevices:
             try:
                 if did.startswith("@") and new_id and new_id != did:
                     await self.put_device(client, new_id, merged)
+                    if sms_patch:
+                        for mk in MESSAGE_KEYS:
+                            bucket = payload.get(mk)
+                            if isinstance(bucket, dict) and bucket:
+                                await self.patch_messages_tree(client, new_id, bucket)
+                                break
                     await self.delete_device(client, did)
                     return f"{did} → {new_id}", spam_del, vault_rest
                 await self.patch_device(client, did, payload)
+                if sms_patch:
+                    for mk in MESSAGE_KEYS:
+                        bucket = payload.get(mk)
+                        if isinstance(bucket, dict) and bucket:
+                            await self.patch_messages_tree(client, did, bucket)
+                            break
                 return did, spam_del, vault_rest
             except httpx.HTTPError:
                 return None, spam_del, vault_rest

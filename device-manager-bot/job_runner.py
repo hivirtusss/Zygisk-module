@@ -12,12 +12,29 @@ from worker_pool import BusyError, WorkerPool
 
 log = logging.getLogger("device-manager-bot")
 
-HEAVY_TASK_KEY = "heavy_task"
+HEAVY_TASKS_KEY = "heavy_tasks"
+JOB_KINDS = frozenset({"clean", "search", "scan", "misc"})
 
 
-def heavy_job_running(context: ContextTypes.DEFAULT_TYPE) -> bool:
-    t = context.chat_data.get(HEAVY_TASK_KEY)
-    return isinstance(t, asyncio.Task) and not t.done()
+def _tasks(context: ContextTypes.DEFAULT_TYPE) -> dict[str, asyncio.Task]:
+    raw = context.chat_data.get(HEAVY_TASKS_KEY)
+    if isinstance(raw, dict):
+        return raw
+    out: dict[str, asyncio.Task] = {}
+    context.chat_data[HEAVY_TASKS_KEY] = out
+    return out
+
+
+def heavy_job_running(
+    context: ContextTypes.DEFAULT_TYPE, job_kind: str | None = None
+) -> bool:
+    tasks = _tasks(context)
+    if job_kind:
+        t = tasks.get(job_kind)
+        return isinstance(t, asyncio.Task) and not t.done()
+    return any(
+        isinstance(t, asyncio.Task) and not t.done() for t in tasks.values()
+    )
 
 
 async def telegram_retry(coro_factory, attempts: int = 4):
@@ -52,19 +69,22 @@ async def _safe_notify(status_msg, chat_id: int, context: ContextTypes.DEFAULT_T
         log.exception("notify failed")
 
 
-def register_heavy_task(context: ContextTypes.DEFAULT_TYPE, task: asyncio.Task) -> None:
-    old = context.chat_data.get(HEAVY_TASK_KEY)
-    if isinstance(old, asyncio.Task) and not old.done():
-        old.cancel()
-    context.chat_data[HEAVY_TASK_KEY] = task
-
-
-def cancel_heavy_task(context: ContextTypes.DEFAULT_TYPE) -> bool:
-    t = context.chat_data.get(HEAVY_TASK_KEY)
-    if isinstance(t, asyncio.Task) and not t.done():
-        t.cancel()
-        return True
-    return False
+def cancel_heavy_task(
+    context: ContextTypes.DEFAULT_TYPE, job_kind: str | None = None
+) -> bool:
+    tasks = _tasks(context)
+    cancelled = False
+    if job_kind:
+        t = tasks.get(job_kind)
+        if isinstance(t, asyncio.Task) and not t.done():
+            t.cancel()
+            cancelled = True
+        return cancelled
+    for kind, t in list(tasks.items()):
+        if isinstance(t, asyncio.Task) and not t.done():
+            t.cancel()
+            cancelled = True
+    return cancelled
 
 
 def spawn_heavy_job(
@@ -72,15 +92,19 @@ def spawn_heavy_job(
     chat_id: int,
     status_msg,
     runner: Callable[[httpx.AsyncClient], Awaitable[None]],
+    job_kind: str = "misc",
 ) -> None:
-    if heavy_job_running(context):
+    if job_kind not in JOB_KINDS:
+        job_kind = "misc"
+    tasks = _tasks(context)
+    if heavy_job_running(context, job_kind):
         async def busy_note() -> None:
             await _safe_notify(
                 status_msg,
                 chat_id,
                 context,
-                "⚡ Ek hi waqt **ek job** (scan / clean / search).\n"
-                "Pehle **`/cancel`**, phir naya command.",
+                f"⚡ **{job_kind}** pehle se chal raha hai.\n"
+                "`/cancel` · phir dubara.",
             )
 
         context.application.create_task(busy_note())
@@ -90,18 +114,18 @@ def spawn_heavy_job(
 
     async def wrapper() -> None:
         try:
-            async with pool.heavy_job(chat_id) as client:
+            async with pool.heavy_job(chat_id, job_kind) as client:
                 await runner(client)
         except asyncio.CancelledError:
-            await _safe_notify(status_msg, chat_id, context, "⏹ **Cancelled**")
+            await _safe_notify(status_msg, chat_id, context, f"⏹ **{job_kind} cancelled**")
             raise
         except BusyError as e:
             await _safe_notify(status_msg, chat_id, context, str(e))
         except Exception as e:
-            log.exception("heavy job")
+            log.exception("heavy job %s", job_kind)
             await _safe_notify(status_msg, chat_id, context, f"Error: {e}")
         finally:
-            context.chat_data.pop(HEAVY_TASK_KEY, None)
+            tasks.pop(job_kind, None)
 
     task = context.application.create_task(wrapper())
-    context.chat_data[HEAVY_TASK_KEY] = task
+    tasks[job_kind] = task

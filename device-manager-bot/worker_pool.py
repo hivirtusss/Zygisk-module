@@ -24,7 +24,7 @@ class WorkerPool:
     def __init__(self) -> None:
         self.panel_sem = asyncio.Semaphore(PANEL_CONCURRENCY)
         self.chat_slots = asyncio.Semaphore(MAX_PARALLEL_CHATS)
-        self._chat_locks: dict[int, asyncio.Lock] = {}
+        self._chat_locks: dict[tuple[int, str], asyncio.Lock] = {}
         self.client: httpx.AsyncClient | None = None
 
     async def start(self) -> None:
@@ -40,14 +40,17 @@ class WorkerPool:
             await self.client.aclose()
             self.client = None
 
-    def _lock_for(self, chat_id: int) -> asyncio.Lock:
-        if chat_id not in self._chat_locks:
-            self._chat_locks[chat_id] = asyncio.Lock()
-        return self._chat_locks[chat_id]
+    def _lock_for(self, chat_id: int, job_kind: str) -> asyncio.Lock:
+        key = (chat_id, job_kind)
+        if key not in self._chat_locks:
+            self._chat_locks[key] = asyncio.Lock()
+        return self._chat_locks[key]
 
     @asynccontextmanager
-    async def heavy_job(self, chat_id: int) -> AsyncIterator[httpx.AsyncClient]:
-        """Up to MAX_PARALLEL_CHATS heavy jobs; one active job per chat."""
+    async def heavy_job(
+        self, chat_id: int, job_kind: str = "misc"
+    ) -> AsyncIterator[httpx.AsyncClient]:
+        """Per-kind lock: clean / search / scan alag chal sakte hain."""
         if self.client is None:
             raise RuntimeError("WorkerPool not started")
 
@@ -59,12 +62,14 @@ class WorkerPool:
                 "Thodi der baad dubara try karo."
             ) from e
 
-        chat_lock = self._lock_for(chat_id)
+        chat_lock = self._lock_for(chat_id, job_kind)
         if chat_lock.locked():
             self.chat_slots.release()
+            label = {"clean": "clean", "search": "search", "scan": "scan"}.get(
+                job_kind, job_kind
+            )
             raise BusyError(
-                "⚡ Pehle wala **scan/clean/search** abhi chal raha hai.\n"
-                "Counter rukta dikhe to **1 slow DB** wait — 20–40s.\n"
+                f"⚡ Pehle wala **{label}** abhi chal raha hai.\n"
                 "Roko: `/cancel` · phir dubara try."
             )
 

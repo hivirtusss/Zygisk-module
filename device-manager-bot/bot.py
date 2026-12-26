@@ -477,9 +477,11 @@ async def _search_wizard_show_step(
     await message.edit_text(head + body, parse_mode="Markdown", reply_markup=kb)
 
 
-async def _callback_busy_guard(q, context: ContextTypes.DEFAULT_TYPE) -> bool:
-    if heavy_job_running(context):
-        await q.answer("Pehle /cancel — job chal rahi hai", show_alert=True)
+async def _callback_busy_guard(
+    q, context: ContextTypes.DEFAULT_TYPE, job_kind: str = "search"
+) -> bool:
+    if heavy_job_running(context, job_kind):
+        await q.answer(f"Pehle /cancel — {job_kind} chal rahi hai", show_alert=True)
         return True
     return False
 
@@ -489,7 +491,8 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if cancel_heavy_task(context):
         await update.message.reply_text(
-            "⏹ Job cancel — **5 sec** wait, phir `/on` ya `/clean`."
+            "⏹ Sab jobs cancel — **5 sec** wait.\n"
+            "`/clean db/all` · `/search`"
         )
     else:
         await update.message.reply_text("Abhi koi scan/clean/search nahi chal rahi.")
@@ -502,7 +505,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "**Panel Bot**\n\n"
         "📂 Har `.txt` → **purani list + nayi** (total badhta rahega)\n"
         "`/db` · `/on` · `/clean` · `/myid` · owner: `/auth` `/users`\n\n"
-        "_dummy→real · @tag hata · dead Firebase skip · vault SMS wapas_",
+        "`/clean db/all` · `/search` (alag) · dead skip · vault SMS wapas_",
         parse_mode="Markdown",
     )
 
@@ -551,6 +554,20 @@ async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
+def _parse_clean_invocation(args: list[str]) -> tuple[bool, bool]:
+    """Return (should_run, force_big_list)."""
+    raw = " ".join(args).lower().replace("_", "/").strip()
+    if not raw:
+        return False, False
+    if raw in ("go", "force"):
+        return True, True
+    if "all" in raw or raw in ("db", "db/all", "dball"):
+        return True, True
+    if raw.startswith("db/") or "db/all" in raw:
+        return True, True
+    return True, "go" in raw or "force" in raw
+
+
 async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
@@ -558,16 +575,28 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not sess:
         await update.message.reply_text("Pehle Firebase load karo (txt / addtxt).")
         return
-    if heavy_job_running(context):
+    should_run, force = _parse_clean_invocation(context.args or [])
+    if not should_run:
         await telegram_retry(
             lambda: update.message.reply_text(
-                "⏳ Pehle wala job chal raha hai — **`/cancel`** karke phir `/clean`.",
+                "**Deep clean** (dummy, tags, vault SMS wapas)\n\n"
+                "`/clean db/all` — saari loaded Firebase\n"
+                "`/clean go` — 6000+ list force\n\n"
+                "**Search alag:** `/search` (clean ke baad chala sakte ho)\n"
+                "Roko: `/cancel`",
+                parse_mode="Markdown",
+            )
+        )
+        return
+    if heavy_job_running(context, "clean"):
+        await telegram_retry(
+            lambda: update.message.reply_text(
+                "⏳ **Clean** pehle se chal raha hai — `/cancel` · phir `/clean db/all`.",
                 parse_mode="Markdown",
             )
         )
         return
     n_clean = len(sess.panels)
-    force = bool(context.args and context.args[0].lower() in ("go", "force", "all"))
     if n_clean > HEAVY_PANEL_WARN and not force:
         await telegram_retry(
             lambda: update.message.reply_text(
@@ -581,7 +610,9 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     msg = await telegram_retry(
         lambda: update.message.reply_text(
-            f"🧹 Clean start — **{n_clean}** Firebase…"
+            f"🧹 **Clean db/all** — **{n_clean}** Firebase…\n"
+            "_Vault → inbox · phir `/search` se SMS milegi_",
+            parse_mode="Markdown",
         )
     )
     chat_id = update.effective_chat.id
@@ -589,7 +620,7 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     async def run(client):
         await _run_full_clean(context, chat_id, msg, sess, client)
 
-    spawn_heavy_job(context, chat_id, msg, run)
+    spawn_heavy_job(context, chat_id, msg, run, job_kind="clean")
 
 
 async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -778,11 +809,11 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase list).")
         return
     raw = update.message.text or "/search"
-    if heavy_job_running(context):
+    if heavy_job_running(context, "search"):
         await telegram_retry(
             lambda: update.message.reply_text(
-                "⏳ Abhi **`/clean`** ya scan chal raha hai (counter message dekho).\n"
-                "Search ke liye pehle **`/cancel`**, phir dubara `/search`.",
+                "⏳ **Search** pehle se chal rahi hai — `/cancel` · phir dubara `/search`.\n"
+                "_(Clean alag chal sakta hai)_",
                 parse_mode="Markdown",
             )
         )
@@ -814,7 +845,7 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     async def run(client):
         await _run_bank_search(context, chat_id, msg, sess, opts, client)
 
-    spawn_heavy_job(context, chat_id, msg, run)
+    spawn_heavy_job(context, chat_id, msg, run, job_kind="search")
 
 
 async def _run_scan(
@@ -1106,7 +1137,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not sess:
             await q.edit_message_text("Pehle `.txt` se Firebase load karo.")
             return
-        if await _callback_busy_guard(q, context):
+        if await _callback_busy_guard(q, context, "search"):
             return
         _search_wizard_reset(context)
         await _search_wizard_show_step(q.message, len(sess.panels), 1, context)
@@ -1116,7 +1147,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not sess:
             await q.edit_message_text("Pehle `.txt` load karo.")
             return
-        if await _callback_busy_guard(q, context):
+        if await _callback_busy_guard(q, context, "search"):
             return
         parts = data.split(":")
         w = _search_wizard_get(context)
@@ -1149,7 +1180,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             async def run(client):
                 await _run_bank_search(context, cid, q.message, sess, opts, client)
 
-            spawn_heavy_job(context, cid, q.message, run)
+            spawn_heavy_job(context, cid, q.message, run, job_kind="search")
         return
 
     if data == "nav:panels":
@@ -1166,7 +1197,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not sess:
             await q.edit_message_text("Pehle Firebase load karo.")
             return
-        if await _callback_busy_guard(q, context):
+        if await _callback_busy_guard(q, context, "search"):
             return
         mode = data.split(":")[1] if ":" in data else "online"
         _search_wizard_reset(context)
@@ -1182,14 +1213,14 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         async def run(client):
             await _run_bank_search(context, cid, q.message, sess, opts, client)
 
-        spawn_heavy_job(context, cid, q.message, run)
+        spawn_heavy_job(context, cid, q.message, run, job_kind="search")
         return
 
     if data.startswith("scan:"):
         if not sess:
             await q.edit_message_text("Pehle Firebase load karo.")
             return
-        if await _callback_busy_guard(q, context):
+        if await _callback_busy_guard(q, context, "scan"):
             return
         parts = data.split(":")
         mode = parts[1] if len(parts) > 1 else "both"
@@ -1200,7 +1231,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         async def run(client):
             await _run_scan(context, cid, q.message, sess, mode, auto_clean, client)
 
-        spawn_heavy_job(context, cid, q.message, run)
+        spawn_heavy_job(context, cid, q.message, run, job_kind="scan")
         return
 
     if not sess:
@@ -1229,7 +1260,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         async def run(client):
             await _run_full_clean(context, cid, q.message, sess, client)
 
-        spawn_heavy_job(context, cid, q.message, run)
+        spawn_heavy_job(context, cid, q.message, run, job_kind="clean")
         return
 
     if not data.startswith("act:"):
