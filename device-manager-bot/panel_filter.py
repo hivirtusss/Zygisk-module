@@ -30,15 +30,47 @@ async def _shallow_devices(
         fb2 = FirebaseDevices(fb.base_url, None, fb.devices_path, fb.timeout)
         return await _shallow_devices(client, fb2)
 
+    # Locked / rules — panel host valid, keep in list
+    if r.status_code in (401, 403, 423):
+        return True, 0
+
+    if r.status_code == 404:
+        return await _root_shallow(client, fb)
+
     if r.status_code >= 400:
         return False, 0
 
     data = r.json()
     if data is None:
+        return await _root_shallow(client, fb)
+    if not isinstance(data, dict):
         return False, 0
-    if not isinstance(data, dict) or len(data) == 0:
-        return False, 0
+    if len(data) == 0:
+        return await _root_shallow(client, fb)
     return True, len(data)
+
+
+async def _root_shallow(
+    client: httpx.AsyncClient, fb: FirebaseDevices
+) -> tuple[bool, int]:
+    auth_q = fb._auth_qs()
+    root = f"{fb.base_url}/.json{auth_q}"
+    if auth_q:
+        root = f"{fb.base_url}/.json{auth_q}&shallow=true"
+    else:
+        root = f"{fb.base_url}/.json?shallow=true"
+    try:
+        r = await client.get(root, timeout=VALIDATE_TIMEOUT)
+    except httpx.HTTPError:
+        return False, 0
+    if r.status_code in (401, 403, 423):
+        return True, 0
+    if r.status_code >= 400:
+        return False, 0
+    data = r.json()
+    if data is None or (isinstance(data, dict) and len(data) == 0):
+        return False, 0
+    return True, len(data) if isinstance(data, dict) else 0
 
 
 async def filter_alive_panels(

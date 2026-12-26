@@ -44,7 +44,7 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
-VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "1").lower() not in ("0", "false", "no")
+VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "28"))
 
 ALL_PANELS_KEY = "all_panels"
@@ -210,7 +210,7 @@ async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     sess = _get_session(context)
     if not sess:
-        await update.message.reply_text("Pehle `.txt` se Firebase add karo (`addtxt`).")
+        await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase URL list).")
         return
     await update.message.reply_text(
         f"🔎 **Scan** · saari loaded Firebase ({len(sess.panels)})\n\n"
@@ -484,22 +484,35 @@ async def _handle_txt_content(
         cfg.panels = cfg.panels[:MAX_PANELS_PER_FILE]
 
     skipped_dead = 0
+    parsed_n = len(cfg.panels)
+    status_msg = await update.message.reply_text(
+        f"📥 **{parsed_n}** URL parse ho gayi…", parse_mode="Markdown"
+    )
+
     if VALIDATE_ON_ADD and cfg.panels:
         devices_path = cfg.devices_path or DEFAULT_DEVICES_PATH
-        pool: WorkerPool | None = context.application.bot_data.get("pool") if context.application else None
+        pool: WorkerPool | None = (
+            context.application.bot_data.get("pool") if context.application else None
+        )
         http = pool.client if pool and pool.client else None
+
+        async def run_filter(client: httpx.AsyncClient) -> tuple[list, int]:
+            return await filter_alive_panels(client, cfg.panels, devices_path)
+
         if http is None:
             async with httpx.AsyncClient(timeout=15.0) as tmp:
-                alive, skipped_dead, _ = await filter_alive_panels(
-                    tmp, cfg.panels, devices_path
-                )
+                alive, skipped_dead, _ = await run_filter(tmp)
         else:
-            alive, skipped_dead, _ = await filter_alive_panels(
-                http, cfg.panels, devices_path
-            )
+            alive, skipped_dead, _ = await run_filter(http)
         cfg = UploadConfig(
             panels=alive, devices_path=cfg.devices_path, device_ids=cfg.device_ids
         )
+        try:
+            await status_msg.edit_text(
+                f"🔍 check done · **{len(cfg.panels)}** valid · skip **{skipped_dead}**"
+            )
+        except Exception:
+            pass
 
     incoming = _panels_from_cfg(cfg)
     existing: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
@@ -515,22 +528,24 @@ async def _handle_txt_content(
     if found > MAX_PANELS_PER_FILE:
         body += f"\n(limit: pehle {MAX_PANELS_PER_FILE} lines is file se)"
 
-    await update.message.reply_text(
-        body,
-        parse_mode="Markdown",
-        reply_markup=InlineKeyboardMarkup(
-            [
-                [InlineKeyboardButton("🔎 /on scan", callback_data="nav:onmenu")],
-                [InlineKeyboardButton("🧹 /clean abhi", callback_data="act:tagsall")],
-            ]
-        ),
-    )
+    try:
+        await status_msg.edit_text(
+            body,
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    [InlineKeyboardButton("🔎 /on", callback_data="nav:onmenu")],
+                    [InlineKeyboardButton("🧹 /clean", callback_data="act:tagsall")],
+                ]
+            ),
+        )
+    except Exception:
+        await update.message.reply_text(body, parse_mode="Markdown")
 
 
 async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message or not update.message.document:
         return
-    await update.message.reply_text("📥 …")
     doc = update.message.document
     tg_file = await doc.get_file()
     raw = bytes(await tg_file.download_as_bytearray())
@@ -545,8 +560,12 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text.startswith("/"):
         return
     low = text.lower()
-    if low == "addtxt":
-        await update.message.reply_text("`.txt` file attach karo caption `addtxt` ke saath.")
+    if low in ("addtxt", "add", "upload"):
+        await update.message.reply_text(
+            "📎 **Sirf `.txt` file bhejo** (clip icon)\n"
+            "Caption **optional** — alag se `addtxt` type mat karo.\n\n"
+            "File ke andar Firebase URL honi chahiye."
+        )
         return
     if "firebaseio" not in low and "firebasedatabase" not in low:
         return
