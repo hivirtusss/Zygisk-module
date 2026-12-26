@@ -225,8 +225,18 @@ def _persist_panels(
     )
 
 
+def _chat_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+    chat = getattr(context, "effective_chat", None)
+    if chat is not None:
+        return chat.id
+    update = getattr(context, "update", None)
+    if update and update.effective_chat:
+        return update.effective_chat.id
+    return None
+
+
 def _get_session(context: ContextTypes.DEFAULT_TYPE) -> Session | None:
-    chat_id = context.effective_chat.id if context.effective_chat else None
+    chat_id = _chat_id(context)
     panels: list[StoredPanel] = []
     if chat_id is not None:
         panels = _hydrate_panels_from_disk(context, chat_id)
@@ -713,7 +723,7 @@ async def _run_scan(
                 offline += off
 
         tick = asyncio.create_task(scan_tick())
-        await asyncio.gather(*[collect(i) for i in range(n)])
+        await asyncio.gather(*[collect(i) for i in range(n)], return_exceptions=True)
         tick.cancel()
         try:
             await tick
