@@ -29,6 +29,30 @@ class UploadConfig:
     device_ids: list[str]
 
 
+STATS_AUTH_RE = re.compile(
+    r"(?i)(online|offline|total|upi|devices?|sms)\s*:|\|\s*(online|total|offline)"
+)
+PLAUSIBLE_AUTH_RE = re.compile(r"^[A-Za-z0-9_\-+=./@]+$")
+
+
+def is_plausible_auth(auth: str | None) -> bool:
+    """Firebase secrets are not human stats like 'Online: 9 | Total: 300'."""
+    if not auth:
+        return False
+    a = auth.strip()
+    if len(a) < 12 or len(a) > 512:
+        return False
+    if any(c.isspace() for c in a):
+        return False
+    if "|" in a:
+        return False
+    if ":" in a and STATS_AUTH_RE.search(a):
+        return False
+    if STATS_AUTH_RE.search(a):
+        return False
+    return bool(PLAUSIBLE_AUTH_RE.match(a))
+
+
 def _norm_url(raw: str) -> str:
     u = raw.strip().rstrip("/.,;")
     if "|" in u:
@@ -44,7 +68,10 @@ def _split_url_auth(line: str) -> tuple[str, str | None]:
     s = line.strip()
     if "|" in s:
         url_part, auth_part = s.split("|", 1)
-        return _norm_url(url_part), auth_part.strip() or None
+        auth = auth_part.strip() or None
+        if not is_plausible_auth(auth):
+            auth = None
+        return _norm_url(url_part), auth
     return _norm_url(s), None
 
 
@@ -81,7 +108,8 @@ def parse_txt(content: str) -> UploadConfig:
             continue
         upper = s.upper()
         if upper.startswith("AUTH=") or upper.startswith("FIREBASE_KEY="):
-            global_auth = s.split("=", 1)[1].strip() or None
+            cand = s.split("=", 1)[1].strip() or None
+            global_auth = cand if is_plausible_auth(cand) else None
             continue
         if upper.startswith("DEVICES_PATH=") or upper.startswith("PATH="):
             devices_path = s.split("=", 1)[1].strip().strip("/") or None
@@ -91,7 +119,10 @@ def parse_txt(content: str) -> UploadConfig:
                 if url not in seen_urls:
                     seen_urls.add(url)
                     _, line_auth = _split_url_auth(s) if s.startswith("http") else (url, None)
-                    auth = line_auth if s.startswith("http") and "|" in s else global_auth
+                    if s.startswith("http") and "|" in s:
+                        auth = line_auth if is_plausible_auth(line_auth) else None
+                    else:
+                        auth = global_auth if is_plausible_auth(global_auth) else None
                     panels.append(FirebasePanel(url=url, auth=auth))
             continue
         if s.startswith("http://") or s.startswith("https://"):

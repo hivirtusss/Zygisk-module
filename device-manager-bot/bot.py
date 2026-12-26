@@ -23,7 +23,7 @@ from telegram.ext import (
 
 from firebase_client import FirebaseDevices
 from job_runner import spawn_heavy_job
-from txt_parser import UploadConfig, parse_txt
+from txt_parser import UploadConfig, is_plausible_auth, parse_txt
 from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
@@ -98,16 +98,25 @@ def _get_session(context: ContextTypes.DEFAULT_TYPE) -> Session | None:
     return Session(config=cfg, panels=panels)
 
 
+def _sanitize_panel(p: StoredPanel) -> StoredPanel:
+    if p.auth and not is_plausible_auth(p.auth):
+        return StoredPanel(
+            url=p.url, auth=None, label=p.label, device_count=p.device_count
+        )
+    return p
+
+
 def _merge_panels(
     existing: list[StoredPanel], incoming: list[StoredPanel]
 ) -> tuple[list[StoredPanel], int]:
-    by_url = {p.url.rstrip("/"): p for p in existing}
+    by_url = {p.url.rstrip("/"): _sanitize_panel(p) for p in existing}
     new_n = 0
     for p in incoming:
-        key = p.url.rstrip("/")
+        sp = _sanitize_panel(p)
+        key = sp.url.rstrip("/")
         if key not in by_url:
             new_n += 1
-        by_url[key] = p
+        by_url[key] = sp
     return list(by_url.values()), new_n
 
 
@@ -245,17 +254,36 @@ async def _run_full_clean(
     client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
-    total_tags = total_dummy = 0
+    total_tags = total_dummy = failed = 0
     explicit = sess.config.device_ids
     pool: WorkerPool = context.application.bot_data["pool"]
     n = len(sess.panels)
     batch = max(10, min(PANEL_CONCURRENCY, 60))
-    async def one_panel(i: int) -> tuple[int, int]:
+    async def one_panel(i: int) -> tuple[int, int, bool]:
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
-            t = await fb.clean_tags(client, explicit)
-            d = await fb.clean_dummy_devices(client, explicit)
-            return len(t), len(d)
+            try:
+                t = await fb.clean_tags(client, explicit)
+                d = await fb.clean_dummy_devices(client, explicit)
+                return len(t), len(d), True
+            except httpx.HTTPStatusError as e:
+                code = e.response.status_code
+                if fb.auth and code in (401, 403, 423):
+                    fb_open = FirebaseDevices(
+                        fb.base_url, None, fb.devices_path, fb.timeout
+                    )
+                    try:
+                        t = await fb_open.clean_tags(client, explicit)
+                        d = await fb_open.clean_dummy_devices(client, explicit)
+                        return len(t), len(d), True
+                    except Exception:
+                        log.warning("clean failed %s: %s", fb.base_url, e)
+                        return 0, 0, False
+                log.warning("clean failed %s: %s", fb.base_url, e)
+                return 0, 0, False
+            except Exception as e:
+                log.warning("clean failed %s: %s", fb.base_url, e)
+                return 0, 0, False
 
     try:
         for start in range(0, n, batch):
@@ -264,17 +292,20 @@ async def _run_full_clean(
                 *[one_panel(i) for i in range(start, end)], return_exceptions=True
             )
             for r in results:
-                if isinstance(r, tuple):
+                if isinstance(r, tuple) and len(r) == 3:
                     total_tags += r[0]
                     total_dummy += r[1]
+                    if not r[2]:
+                        failed += 1
             try:
                 await status_msg.edit_text(f"🧹 DBs **{end}/{n}** …")
             except Exception:
                 pass
         elapsed = int(time.time() - t0)
+        fail_line = f"\n⚠️ Skip/err: **{failed}** DB" if failed else ""
         body = (
             f"✅ **Done!** clean tags + dummy\n\n"
-            f"📂 DBs: **{n}/{n}**\n"
+            f"📂 DBs: **{n - failed}/{n}** ok{fail_line}\n"
             f"🧹 Tags: **{total_tags}** · Dummy→real: **{total_dummy}**\n"
             f"⏱️ {elapsed}s · real SMS · real battery · real id"
         )
