@@ -96,6 +96,9 @@ async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_auth(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not update.effective_chat:
         return
+    if not _allowed(update):
+        await _deny(update)
+        return
     owner_id = update.effective_chat.id
     if not is_owner(owner_id):
         await update.message.reply_text("Sirf **owner** naye bande authorize kar sakta hai.")
@@ -590,8 +593,12 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     raw = update.message.text or "/search"
     if raw.strip() in ("/search", "/searchbank"):
         await update.message.reply_text(
-            "**Bank search** (dusre bot jaisa TXT)\n\n"
+            "**Bank search** (panel-search-bot jaisa TXT)\n\n"
             "`/search avl/bal, bank online`\n"
+            "`/search bank, mixed, 7d`\n"
+            "• `avl/bal` — sirf available-balance SMS\n"
+            "• `online` / `offline` / `both`\n"
+            "• `high` / `mixed` / `bank70`\n\n"
             "ya neeche button:",
             parse_mode="Markdown",
             reply_markup=_search_export_menu(),
