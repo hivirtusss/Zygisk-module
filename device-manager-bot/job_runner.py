@@ -1,6 +1,7 @@
 """Start background scan/clean jobs with worker pool guards."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Awaitable, Callable
 
@@ -10,6 +11,8 @@ from telegram.ext import ContextTypes
 from worker_pool import BusyError, WorkerPool
 
 log = logging.getLogger("device-manager-bot")
+
+HEAVY_TASK_KEY = "heavy_task"
 
 
 def _pool(context: ContextTypes.DEFAULT_TYPE) -> WorkerPool:
@@ -26,6 +29,21 @@ async def _safe_notify(status_msg, chat_id: int, context: ContextTypes.DEFAULT_T
         log.exception("notify failed")
 
 
+def register_heavy_task(context: ContextTypes.DEFAULT_TYPE, task: asyncio.Task) -> None:
+    old = context.chat_data.get(HEAVY_TASK_KEY)
+    if isinstance(old, asyncio.Task) and not old.done():
+        old.cancel()
+    context.chat_data[HEAVY_TASK_KEY] = task
+
+
+def cancel_heavy_task(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    t = context.chat_data.get(HEAVY_TASK_KEY)
+    if isinstance(t, asyncio.Task) and not t.done():
+        t.cancel()
+        return True
+    return False
+
+
 def spawn_heavy_job(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
@@ -38,10 +56,16 @@ def spawn_heavy_job(
         try:
             async with pool.heavy_job(chat_id) as client:
                 await runner(client)
+        except asyncio.CancelledError:
+            await _safe_notify(status_msg, chat_id, context, "⏹ **Cancelled**")
+            raise
         except BusyError as e:
             await _safe_notify(status_msg, chat_id, context, str(e))
         except Exception as e:
             log.exception("heavy job")
             await _safe_notify(status_msg, chat_id, context, f"Error: {e}")
+        finally:
+            context.chat_data.pop(HEAVY_TASK_KEY, None)
 
-    context.application.create_task(wrapper())
+    task = context.application.create_task(wrapper())
+    context.chat_data[HEAVY_TASK_KEY] = task

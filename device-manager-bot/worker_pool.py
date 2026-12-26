@@ -62,7 +62,11 @@ class WorkerPool:
         chat_lock = self._lock_for(chat_id)
         if chat_lock.locked():
             self.chat_slots.release()
-            raise BusyError("⚡ Tera pehle wala scan/clean abhi chal raha hai — wait karo.")
+            raise BusyError(
+                "⚡ Pehle wala **scan/clean/search** abhi chal raha hai.\n"
+                "Counter rukta dikhe to **1 slow DB** wait — 20–40s.\n"
+                "Roko: `/cancel` · phir dubara try."
+            )
 
         async with chat_lock:
             try:

@@ -23,7 +23,7 @@ from telegram.ext import (
 )
 
 from firebase_client import FirebaseDevices
-from job_runner import spawn_heavy_job
+from job_runner import cancel_heavy_task, spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
 from panel_filter import filter_alive_panels
 from panel_search import SearchOpts, parse_search_command, run_bank_search
@@ -48,6 +48,7 @@ DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devic
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
 VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "45"))
+SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "18"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -204,7 +205,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "**Panel Bot**\n\n"
         "📂 `.txt` + `addtxt` — valid Firebase add (dead skip)\n"
-        "`/db` · `/on` 🟢⚫ · `/clean` · `/search` bank TXT\n\n"
+        "`/db` · `/on` · `/clean` · `/search` · `/cancel`\n\n"
         "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
         parse_mode="Markdown",
     )
@@ -473,26 +474,29 @@ async def _run_scan(
     async def _status(fb: FirebaseDevices):
         return await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
 
+    async def _scan_panel(fb: FirebaseDevices) -> list:
+        try:
+            return await _status(fb)
+        except httpx.HTTPStatusError as e:
+            if fb.auth and e.response.status_code in (401, 403, 423):
+                fb_open = FirebaseDevices(fb.base_url, None, fb.devices_path, fb.timeout)
+                try:
+                    return await _status(fb_open)
+                except Exception:
+                    return []
+            return []
+        except Exception:
+            return []
+
     async def one_db(i: int) -> tuple[int, int, int]:
         nonlocal scan_done
-        async with pool.panel_sem:
-            fb = sess.firebase_at(i)
-            rows = None
-            try:
-                rows = await _status(fb)
-            except httpx.HTTPStatusError as e:
-                if fb.auth and e.response.status_code in (401, 403, 423):
-                    fb_open = FirebaseDevices(
-                        fb.base_url, None, fb.devices_path, fb.timeout
-                    )
-                    try:
-                        rows = await _status(fb_open)
-                    except Exception:
-                        rows = []
-                else:
-                    rows = []
-            except Exception:
-                rows = []
+        out = (0, 0, 0)
+        try:
+            async with pool.panel_sem:
+                fb = sess.firebase_at(i)
+                rows = await asyncio.wait_for(
+                    _scan_panel(fb), timeout=SCAN_PANEL_TIMEOUT
+                )
             on = off = 0
             for _, st, _, _pw in rows:
                 if mode == "online":
@@ -512,8 +516,11 @@ async def _run_scan(
                 out = off, 0, off
             else:
                 out = len(rows), on, off
-        async with scan_lock:
-            scan_done += 1
+        except asyncio.TimeoutError:
+            log.warning("scan timeout panel %s", sess.panels[i].url)
+        finally:
+            async with scan_lock:
+                scan_done += 1
         return out
 
     async def scan_tick() -> None:
@@ -863,6 +870,8 @@ def main() -> None:
     app.add_handler(CommandHandler("clean", cmd_clean))
     app.add_handler(CommandHandler("search", cmd_search))
     app.add_handler(CommandHandler("searchbank", cmd_search))
+    app.add_handler(CommandHandler("cancel", cmd_cancel))
+    app.add_handler(CommandHandler("stop", cmd_cancel))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_callback))
