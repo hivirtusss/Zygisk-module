@@ -27,6 +27,7 @@ from job_runner import cancel_heavy_task, spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
 from panel_filter import filter_alive_panels
 from panel_search import SearchOpts, parse_search_command, run_bank_search
+from panel_store import clear_chat_panels, load_chat_panels, save_chat_panels
 from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
@@ -94,8 +95,58 @@ class Session:
         return FirebaseDevices(p.url, p.auth, path)
 
 
+def _hydrate_panels_from_disk(
+    context: ContextTypes.DEFAULT_TYPE, chat_id: int
+) -> list[StoredPanel]:
+    if context.chat_data.get(ALL_PANELS_KEY):
+        return context.chat_data[ALL_PANELS_KEY]
+    raw, cfg = load_chat_panels(chat_id)
+    if not raw:
+        return []
+    panels = [
+        StoredPanel(
+            url=x["url"],
+            auth=x.get("auth"),
+            label=x.get("label") or _short_label(x["url"]),
+            device_count=x.get("device_count"),
+        )
+        for x in raw
+    ]
+    context.chat_data[ALL_PANELS_KEY] = panels
+    if cfg:
+        context.chat_data[GLOBAL_CFG_KEY] = cfg
+    return panels
+
+
+def _persist_panels(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    merged: list[StoredPanel],
+    cfg: UploadConfig,
+) -> None:
+    save_chat_panels(
+        chat_id,
+        [
+            {
+                "url": p.url,
+                "auth": p.auth,
+                "label": p.label,
+                "device_count": p.device_count,
+            }
+            for p in merged
+        ],
+        cfg.devices_path,
+        cfg.device_ids,
+    )
+
+
 def _get_session(context: ContextTypes.DEFAULT_TYPE) -> Session | None:
-    panels: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
+    chat_id = context.effective_chat.id if context.effective_chat else None
+    panels: list[StoredPanel] = []
+    if chat_id is not None:
+        panels = _hydrate_panels_from_disk(context, chat_id)
+    if not panels:
+        panels = context.chat_data.get(ALL_PANELS_KEY) or []
     if not panels:
         return None
     cfg: UploadConfig | None = context.chat_data.get(GLOBAL_CFG_KEY)
@@ -199,27 +250,50 @@ def _search_export_menu() -> InlineKeyboardMarkup:
     )
 
 
+async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    if cancel_heavy_task(context):
+        await update.message.reply_text(
+            "⏹ Job cancel — **5 sec** wait, phir `/on` ya `/clean`."
+        )
+    else:
+        await update.message.reply_text("Abhi koi scan/clean/search nahi chal rahi.")
+
+
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
     await update.message.reply_text(
         "**Panel Bot**\n\n"
-        "📂 `.txt` + `addtxt` — valid Firebase add (dead skip)\n"
-        "`/db` · `/on` · `/clean` · `/search` · `/cancel`\n\n"
+        "📂 Har `.txt` → **purani list + nayi** (total badhta rahega)\n"
+        "`/db` total · `/clearlist` reset · `/on` `/clean` `/search`\n\n"
         "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
         parse_mode="Markdown",
     )
 
 
+async def cmd_clearlist(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message or not update.effective_chat:
+        return
+    cid = update.effective_chat.id
+    context.chat_data.pop(ALL_PANELS_KEY, None)
+    context.chat_data.pop(GLOBAL_CFG_KEY, None)
+    clear_chat_panels(cid)
+    await update.message.reply_text("🗑 List clear. Ab nayi `.txt` se start karo.")
+
+
 async def cmd_db(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
-    panels = context.chat_data.get(ALL_PANELS_KEY) or []
+    cid = update.effective_chat.id
+    panels = _hydrate_panels_from_disk(context, cid)
     if not panels:
         await update.message.reply_text("📂 Abhi koi Firebase loaded nahi.\n\n`.txt` + `addtxt` bhejo.")
         return
     await update.message.reply_text(
-        f"📂 **Tera total: {len(panels)}** Firebase loaded",
+        f"📊 **Total: {len(panels)}** Firebase\n"
+        "_Nayi file bhejoge to isi total mein **add** hoga_",
         parse_mode="Markdown",
         reply_markup=_panel_select_menu(panels),
     )
@@ -629,13 +703,24 @@ async def _handle_txt_content(
             pass
 
     incoming = _panels_from_cfg(cfg)
-    existing: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
+    existing: list[StoredPanel] = _hydrate_panels_from_disk(context, chat_id)
+    was = len(existing)
     merged, new_n = _merge_panels(existing, incoming)
+    prev_cfg: UploadConfig | None = context.chat_data.get(GLOBAL_CFG_KEY)
+    if prev_cfg and prev_cfg.devices_path and not cfg.devices_path:
+        cfg = UploadConfig(
+            panels=cfg.panels,
+            devices_path=prev_cfg.devices_path,
+            device_ids=cfg.device_ids or prev_cfg.device_ids,
+        )
     context.chat_data[ALL_PANELS_KEY] = merged
     context.chat_data[GLOBAL_CFG_KEY] = cfg
+    _persist_panels(context, chat_id, merged, cfg)
 
     body = (
-        f"📂 **{len(incoming)}** valid · **{new_n}** naye | total: **{len(merged)}**"
+        f"📂 Is file: **{len(incoming)}** URL\n"
+        f"➕ **Naye:** {new_n} · 🔁 duplicate skip: **{len(incoming) - new_n}**\n"
+        f"📊 **Total ab: {len(merged)}** (pehle {was} → ab {len(merged)})"
     )
     if skipped_dead:
         body += f"\n⏭ dead/empty skip: **{skipped_dead}**"
@@ -866,6 +951,8 @@ def main() -> None:
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("set", cmd_set))
     app.add_handler(CommandHandler("db", cmd_db))
+    app.add_handler(CommandHandler("clearlist", cmd_clearlist))
+    app.add_handler(CommandHandler("clear", cmd_clearlist))
     app.add_handler(CommandHandler("on", cmd_on))
     app.add_handler(CommandHandler("clean", cmd_clean))
     app.add_handler(CommandHandler("search", cmd_search))
