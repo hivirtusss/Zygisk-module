@@ -56,20 +56,21 @@ def is_owner(chat_id: int) -> bool:
     return chat_id in _owner_ids()
 
 
-def is_authorized(chat_id: int) -> bool:
-    if not os.getenv("OWNER_CHAT_IDS") and not os.getenv("OWNER_CHAT_ID"):
-        boot = os.getenv("ALLOWED_CHAT_IDS", "").strip()
-        if not boot:
-            return True
-    if is_owner(chat_id):
-        return True
-    if chat_id in _load_ids():
-        return True
-    return chat_id in {
+def _env_boot_ids() -> set[int]:
+    return {
         int(x.strip())
         for x in os.getenv("ALLOWED_CHAT_IDS", "").split(",")
         if x.strip().isdigit()
     }
+
+
+def is_authorized(chat_id: int) -> bool:
+    """Sirf owner, /auth list, ya ALLOWED_CHAT_IDS — bina iske kuch nahi."""
+    if is_owner(chat_id):
+        return True
+    if chat_id in _load_ids():
+        return True
+    return chat_id in _env_boot_ids()
 
 
 def list_authorized() -> tuple[set[int], set[int]]:

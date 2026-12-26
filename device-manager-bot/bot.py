@@ -81,14 +81,21 @@ def _allowed(update: Update) -> bool:
 
 async def _deny(update: Update) -> None:
     msg = (
-        "🚫 **Access nahi**.\n\n"
+        "🚫 **Access nahi** — bina authorize bot nahi chalega.\n\n"
         "Apna ID owner ko bhejo: `/myid`\n"
-        "Owner authorize karega: `/auth <id>`"
+        "Owner: `/auth <id>`"
     )
     if update.message:
         await update.message.reply_text(msg, parse_mode="Markdown")
     elif update.callback_query:
         await update.callback_query.answer("Access nahi — /myid", show_alert=True)
+
+
+async def _require_auth(update: Update) -> bool:
+    if _allowed(update):
+        return True
+    await _deny(update)
+    return False
 
 
 async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -490,7 +497,7 @@ async def _callback_busy_guard(
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     if cancel_heavy_task(context):
         await update.message.reply_text(
@@ -502,7 +509,7 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     await update.message.reply_text(
         "**Panel Bot**\n\n"
@@ -514,7 +521,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_clearlist(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message or not update.effective_chat:
+    if not update.message or not update.effective_chat or not await _require_auth(update):
         return
     cid = update.effective_chat.id
     context.chat_data.pop(ALL_PANELS_KEY, None)
@@ -524,7 +531,7 @@ async def cmd_clearlist(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def cmd_db(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     cid = update.effective_chat.id
     panels = _hydrate_panels_from_disk(context, cid)
@@ -540,7 +547,7 @@ async def cmd_db(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     sess = _get_session(context, update)
     if not sess:
@@ -572,7 +579,7 @@ def _parse_clean_invocation(args: list[str]) -> tuple[bool, bool]:
 
 
 async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     sess = _get_session(context, update)
     if not sess:
@@ -627,7 +634,7 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     if context.args:
         await _handle_txt_content(update, context, " ".join(context.args))
@@ -819,7 +826,7 @@ async def _run_bank_search(
 
 
 async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not _allowed(update) or not update.message:
+    if not update.message or not await _require_auth(update):
         return
     sess = _get_session(context, update)
     if not sess:

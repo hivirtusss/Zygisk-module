@@ -9,11 +9,11 @@ from typing import AsyncIterator
 import httpx
 
 PANEL_CONCURRENCY = int(os.getenv("WORKER_PANEL_CONCURRENCY", "100"))
-MAX_PARALLEL_CHATS = int(os.getenv("MAX_PARALLEL_CHATS", "12"))
+MAX_PARALLEL_CHATS = int(os.getenv("MAX_PARALLEL_CHATS", "10"))
 HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT_SEC", "18"))
-HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "400"))
+HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "500"))
 DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "48"))
-JOB_SLOT_WAIT_SEC = float(os.getenv("JOB_SLOT_WAIT_SEC", "3"))
+JOB_SLOT_WAIT_SEC = float(os.getenv("JOB_SLOT_WAIT_SEC", "45"))
 
 
 class BusyError(Exception):
@@ -58,8 +58,8 @@ class WorkerPool:
             await asyncio.wait_for(self.chat_slots.acquire(), timeout=JOB_SLOT_WAIT_SEC)
         except asyncio.TimeoutError as e:
             raise BusyError(
-                f"⏳ Abhi **{MAX_PARALLEL_CHATS} log** scan/clean chala rahe hain.\n"
-                "Thodi der baad dubara try karo."
+                f"⏳ Abhi **{MAX_PARALLEL_CHATS}/10 users** busy (clean/search/scan).\n"
+                "**30–60 sec** wait karke dubara try karo — stuck nahi, queue hai."
             ) from e
 
         chat_lock = self._lock_for(chat_id, job_kind)
