@@ -27,6 +27,14 @@ from job_runner import cancel_heavy_task, spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
 from panel_filter import filter_alive_panels
 from panel_search import SearchOpts, parse_search_command, run_bank_search
+from access_control import (
+    authorize,
+    bootstrap_from_env,
+    is_authorized,
+    is_owner,
+    list_authorized,
+    revoke,
+)
 from panel_store import clear_chat_panels, load_chat_panels, save_chat_panels
 from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
@@ -38,11 +46,6 @@ logging.basicConfig(
 )
 log = logging.getLogger("device-manager-bot")
 
-ALLOWED = {
-    int(x.strip())
-    for x in os.getenv("ALLOWED_CHAT_IDS", "").split(",")
-    if x.strip().isdigit()
-}
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "600"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
@@ -56,20 +59,99 @@ GLOBAL_CFG_KEY = "global_cfg"
 SELECTED_KEY = "selected_panel"
 
 
-def _allowed(update: Update) -> bool:
+def _chat_id(update: Update) -> int | None:
     chat = update.effective_chat
-    if chat is None:
-        return False
-    if not ALLOWED:
-        return True
-    return chat.id in ALLOWED
+    return chat.id if chat else None
+
+
+def _allowed(update: Update) -> bool:
+    cid = _chat_id(update)
+    return cid is not None and is_authorized(cid)
 
 
 async def _deny(update: Update) -> None:
+    msg = (
+        "🚫 **Access nahi**.\n\n"
+        "Apna ID owner ko bhejo: `/myid`\n"
+        "Owner authorize karega: `/auth <id>`"
+    )
     if update.message:
-        await update.message.reply_text("Unauthorized chat.")
+        await update.message.reply_text(msg, parse_mode="Markdown")
     elif update.callback_query:
-        await update.callback_query.answer("Unauthorized.", show_alert=True)
+        await update.callback_query.answer("Access nahi — /myid", show_alert=True)
+
+
+async def cmd_myid(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_chat:
+        return
+    cid = update.effective_chat.id
+    user = update.effective_user
+    name = user.full_name if user else "—"
+    await update.message.reply_text(
+        f"👤 **{name}**\n🆔 Chat ID: `{cid}`\n\nOwner ko ye ID bhejo.",
+        parse_mode="Markdown",
+    )
+
+
+async def cmd_auth(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_chat:
+        return
+    owner_id = update.effective_chat.id
+    if not is_owner(owner_id):
+        await update.message.reply_text("Sirf **owner** naye bande authorize kar sakta hai.")
+        return
+    target: int | None = None
+    if context.args:
+        arg = context.args[0].strip()
+        if arg.lstrip("-").isdigit():
+            target = int(arg)
+    if target is None and update.message.reply_to_message:
+        u = update.message.reply_to_message.from_user
+        if u:
+            target = u.id
+    if target is None:
+        await update.message.reply_text(
+            "Usage:\n"
+            "`/auth 123456789`\n"
+            "ya kisi ke message par **reply** karke `/auth`"
+        )
+        return
+    if authorize(target):
+        await update.message.reply_text(f"✅ Authorized: `{target}`", parse_mode="Markdown")
+    else:
+        await update.message.reply_text("Pehle se authorized / owner hai.")
+
+
+async def cmd_unauth(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_chat:
+        return
+    if not is_owner(update.effective_chat.id):
+        await update.message.reply_text("Sirf owner.")
+        return
+    if not context.args or not context.args[0].lstrip("-").isdigit():
+        await update.message.reply_text("`/unauth <chat_id>`", parse_mode="Markdown")
+        return
+    tid = int(context.args[0])
+    if revoke(tid):
+        await update.message.reply_text(f"🚫 Removed: `{tid}`", parse_mode="Markdown")
+    else:
+        await update.message.reply_text("Nahi mila / owner remove nahi hota.")
+
+
+async def cmd_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.message or not update.effective_chat:
+        return
+    if not is_owner(update.effective_chat.id):
+        await update.message.reply_text("Sirf owner.")
+        return
+    owners, users = list_authorized()
+    lines = ["**Owner:** " + ", ".join(f"`{x}`" for x in sorted(owners))]
+    lines.append("**Authorized:**")
+    if users:
+        lines.extend(f"`{x}`" for x in sorted(users))
+    else:
+        lines.append("_koi nahi_")
+    await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
 
 
 def _short_label(url: str) -> str:
@@ -267,7 +349,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "**Panel Bot**\n\n"
         "📂 Har `.txt` → **purani list + nayi** (total badhta rahega)\n"
-        "`/db` total · `/clearlist` reset · `/on` `/clean` `/search`\n\n"
+        "`/db` · `/on` · `/clean` · `/myid` · owner: `/auth` `/users`\n\n"
         "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
         parse_mode="Markdown",
     )
@@ -915,13 +997,16 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def _post_init(app: Application) -> None:
+    bootstrap_from_env()
     pool = WorkerPool()
     await pool.start()
     app.bot_data["pool"] = pool
+    owners, _ = list_authorized()
     log.info(
-        "Workers: max_parallel_chats=%s panel_concurrency=%s",
+        "Workers: max_parallel_chats=%s panel_concurrency=%s owners=%s",
         MAX_PARALLEL_CHATS,
         PANEL_CONCURRENCY,
+        owners,
     )
 
 
@@ -947,6 +1032,10 @@ def main() -> None:
         .build()
     )
     app.add_error_handler(on_error)
+    app.add_handler(CommandHandler("myid", cmd_myid))
+    app.add_handler(CommandHandler("auth", cmd_auth))
+    app.add_handler(CommandHandler("unauth", cmd_unauth))
+    app.add_handler(CommandHandler("users", cmd_users))
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("set", cmd_set))
@@ -962,7 +1051,7 @@ def main() -> None:
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_callback))
-    log.info("Bot starting (allowed chats: %s)", ALLOWED or "ALL")
+    log.info("Bot starting (access: owner-gated)")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
