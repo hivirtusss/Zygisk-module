@@ -23,7 +23,7 @@ from telegram.ext import (
 )
 
 from firebase_client import FirebaseDevices
-from job_runner import cancel_heavy_task, spawn_heavy_job
+from job_runner import cancel_heavy_task, heavy_job_running, spawn_heavy_job, telegram_retry
 from txt_parser import FirebasePanel, UploadConfig, is_plausible_auth, parse_txt
 from panel_filter import filter_alive_panels, panel_is_reachable
 from panel_search import SearchOpts, parse_search_command, run_bank_search
@@ -435,8 +435,18 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not sess:
         await update.message.reply_text("Pehle Firebase load karo (txt / addtxt).")
         return
-    msg = await update.message.reply_text(
-        f"🧹 Clean start — **{len(sess.panels)}** Firebase…"
+    if heavy_job_running(context):
+        await telegram_retry(
+            lambda: update.message.reply_text(
+                "⏳ Pehle wala job chal raha hai — **`/cancel`** karke phir `/clean`.",
+                parse_mode="Markdown",
+            )
+        )
+        return
+    msg = await telegram_retry(
+        lambda: update.message.reply_text(
+            f"🧹 Clean start — **{len(sess.panels)}** Firebase…"
+        )
     )
     chat_id = update.effective_chat.id
 
@@ -632,21 +642,38 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase list).")
         return
     raw = update.message.text or "/search"
+    if heavy_job_running(context):
+        await telegram_retry(
+            lambda: update.message.reply_text(
+                "⏳ Abhi **`/clean`** ya scan chal raha hai (counter message dekho).\n"
+                "Search ke liye pehle **`/cancel`**, phir dubara `/search`.",
+                parse_mode="Markdown",
+            )
+        )
+        return
     if raw.strip() in ("/search", "/searchbank"):
-        await update.message.reply_text(
-            "**Bank search** (panel-search-bot jaisa TXT)\n\n"
-            "`/search avl/bal, bank online`\n"
-            "`/search bank, mixed, 7d`\n"
-            "• `avl/bal` — sirf available-balance SMS\n"
-            "• `online` / `offline` / `both`\n"
-            "• `high` / `mixed` / `bank70`\n\n"
-            "ya neeche button:",
-            parse_mode="Markdown",
-            reply_markup=_search_export_menu(),
+        await telegram_retry(
+            lambda: update.message.reply_text(
+                "**Bank search** (panel-search-bot jaisa TXT)\n\n"
+                "`/search avl/bal, bank online`\n"
+                "`/search bank, mixed, 7d`\n"
+                "• `avl/bal` — sirf available-balance SMS\n"
+                "• `online` / `offline` / `both`\n"
+                "• `high` / `mixed` / `bank70`\n\n"
+                "ya neeche button:",
+                parse_mode="Markdown",
+                reply_markup=_search_export_menu(),
+            )
         )
         return
     opts = parse_search_command(raw)
-    msg = await update.message.reply_text("🔎 Search start…")
+    n_panels = len(sess.panels)
+    start_line = "🔎 Search start…"
+    if n_panels > 4000:
+        start_line = (
+            f"🔎 Search · **{n_panels}** DB (lamba chalega, counter aata rahega)…"
+        )
+    msg = await telegram_retry(lambda: update.message.reply_text(start_line))
     chat_id = update.effective_chat.id
 
     async def run(client):

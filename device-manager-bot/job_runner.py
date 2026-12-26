@@ -15,6 +15,29 @@ log = logging.getLogger("device-manager-bot")
 HEAVY_TASK_KEY = "heavy_task"
 
 
+def heavy_job_running(context: ContextTypes.DEFAULT_TYPE) -> bool:
+    t = context.chat_data.get(HEAVY_TASK_KEY)
+    return isinstance(t, asyncio.Task) and not t.done()
+
+
+async def telegram_retry(coro_factory, attempts: int = 4):
+    """Retry Telegram send on transient network errors."""
+    delay = 0.6
+    last: Exception | None = None
+    for _ in range(attempts):
+        try:
+            return await coro_factory()
+        except Exception as e:
+            last = e
+            name = type(e).__name__
+            if "Network" not in name and "TimedOut" not in name and "ReadError" not in str(e):
+                raise
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 5.0)
+    if last:
+        raise last
+
+
 def _pool(context: ContextTypes.DEFAULT_TYPE) -> WorkerPool:
     return context.application.bot_data["pool"]
 
@@ -50,6 +73,19 @@ def spawn_heavy_job(
     status_msg,
     runner: Callable[[httpx.AsyncClient], Awaitable[None]],
 ) -> None:
+    if heavy_job_running(context):
+        async def busy_note() -> None:
+            await _safe_notify(
+                status_msg,
+                chat_id,
+                context,
+                "⚡ Ek hi waqt **ek job** (scan / clean / search).\n"
+                "Pehle **`/cancel`**, phir naya command.",
+            )
+
+        context.application.create_task(busy_note())
+        return
+
     pool = _pool(context)
 
     async def wrapper() -> None:
