@@ -73,6 +73,31 @@ async def _root_shallow(
     return True, len(data) if isinstance(data, dict) else 0
 
 
+def _paths_to_try(devices_path: str) -> list[str]:
+    primary = (devices_path or "devices").strip("/") or "devices"
+    paths = [primary]
+    for alt in ("clients", "devices"):
+        if alt not in paths:
+            paths.append(alt)
+    return paths
+
+
+async def panel_is_reachable(
+    client: httpx.AsyncClient,
+    panel: FirebasePanel,
+    devices_path: str,
+) -> bool:
+    """False = dead host / empty DB — skip on clean & scan."""
+    for path in _paths_to_try(devices_path):
+        fb = FirebaseDevices(panel.url, panel.auth, path)
+        ok, count = await _shallow_devices(client, fb)
+        if ok:
+            return True
+        if count == 0 and not ok:
+            continue
+    return False
+
+
 async def filter_alive_panels(
     client: httpx.AsyncClient,
     panels: list[FirebasePanel],
@@ -85,9 +110,9 @@ async def filter_alive_panels(
 
     async def one(p: FirebasePanel) -> FirebasePanel | None:
         async with sem:
-            fb = FirebaseDevices(p.url, p.auth, devices_path)
-            ok, _n = await _shallow_devices(client, fb)
-            return p if ok else None
+            if await panel_is_reachable(client, p, devices_path):
+                return p
+            return None
 
     results = await asyncio.gather(*[one(p) for p in panels], return_exceptions=True)
     for r in results:

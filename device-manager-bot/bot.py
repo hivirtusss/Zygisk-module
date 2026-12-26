@@ -24,8 +24,8 @@ from telegram.ext import (
 
 from firebase_client import FirebaseDevices
 from job_runner import cancel_heavy_task, spawn_heavy_job
-from txt_parser import UploadConfig, is_plausible_auth, parse_txt
-from panel_filter import filter_alive_panels
+from txt_parser import FirebasePanel, UploadConfig, is_plausible_auth, parse_txt
+from panel_filter import filter_alive_panels, panel_is_reachable
 from panel_search import SearchOpts, parse_search_command, run_bank_search
 from access_control import (
     authorize,
@@ -50,7 +50,13 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "600"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
-VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
+SKIP_DEAD_PANELS = os.getenv("SKIP_DEAD_PANELS", "1").lower() not in ("0", "false", "no")
+_validate_default = "1" if SKIP_DEAD_PANELS else "0"
+VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", _validate_default).lower() not in (
+    "0",
+    "false",
+    "no",
+)
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
 SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "14"))
 
@@ -373,7 +379,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "**Panel Bot**\n\n"
         "📂 Har `.txt` → **purani list + nayi** (total badhta rahega)\n"
         "`/db` · `/on` · `/clean` · `/myid` · owner: `/auth` `/users`\n\n"
-        "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
+        "_dummy→real · @tag hata · dead Firebase skip · vault SMS wapas_",
         parse_mode="Markdown",
     )
 
@@ -456,7 +462,8 @@ async def _run_full_clean(
     client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
-    devices_fixed = failed = skipped_timeout = spam_deleted = vault_restored = 0
+    devices_fixed = failed = skipped_timeout = skipped_dead = spam_deleted = vault_restored = 0
+    devices_path = sess.config.devices_path or DEFAULT_DEVICES_PATH
     explicit = sess.config.device_ids
     pool: WorkerPool = context.application.bot_data["pool"]
     n = len(sess.panels)
@@ -470,7 +477,19 @@ async def _run_full_clean(
         return await asyncio.wait_for(_panel_clean(fb), timeout=PANEL_JOB_TIMEOUT)
 
     async def one_panel(i: int) -> None:
-        nonlocal done, devices_fixed, failed, skipped_timeout, spam_deleted, vault_restored
+        nonlocal done, devices_fixed, failed, skipped_timeout, skipped_dead, spam_deleted, vault_restored
+        p = sess.panels[i]
+        if SKIP_DEAD_PANELS:
+            alive = await panel_is_reachable(
+                client,
+                FirebasePanel(url=p.url, auth=p.auth),
+                devices_path,
+            )
+            if not alive:
+                async with state_lock:
+                    done += 1
+                    skipped_dead += 1
+                return
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
             ok = False
@@ -537,6 +556,8 @@ async def _run_full_clean(
             extra.append(f"err DB: **{failed}**")
         if skipped_timeout:
             extra.append(f"slow skip: **{skipped_timeout}**")
+        if skipped_dead:
+            extra.append(f"dead skip: **{skipped_dead}**")
         tail = " · ".join(extra)
         body = (
             f"✅ **Done** · clean\n\n"
@@ -671,9 +692,21 @@ async def _run_scan(
         except Exception:
             return []
 
+    skipped_dead_scan = 0
+    devices_path = sess.config.devices_path or DEFAULT_DEVICES_PATH
+
     async def one_db(i: int) -> tuple[int, int, int]:
-        nonlocal scan_done
+        nonlocal scan_done, skipped_dead_scan
         out = (0, 0, 0)
+        if SKIP_DEAD_PANELS:
+            p = sess.panels[i]
+            if not await panel_is_reachable(
+                client,
+                FirebasePanel(url=p.url, auth=p.auth),
+                devices_path,
+            ):
+                skipped_dead_scan += 1
+                return out
         try:
             async with pool.panel_sem:
                 fb = sess.firebase_at(i)
@@ -746,9 +779,11 @@ async def _run_scan(
             return
 
         elapsed = int(time.time() - t0)
+        dead_line = f"⏭ dead skip: **{skipped_dead_scan}**\n" if skipped_dead_scan else ""
         await status_msg.edit_text(
             f"✅ **Done** · {filter_label}\n\n"
             f"📂 **{dbs_done}/{n}** DB\n"
+            f"{dead_line}"
             f"📱 🟢 **{online}** · ⚫ **{offline}** · total **{dev_total}**\n"
             f"⏱️ {elapsed}s",
             parse_mode="Markdown",

@@ -160,11 +160,17 @@ def power_label(row: dict[str, Any]) -> str:
 
 
 def is_dummy_node(data: dict[str, Any]) -> bool:
-    if data.get("dummy") is True:
+    if data.get("dummy") is True or data.get("dummy_mode") is True:
+        return True
+    if data.get("real_device") is False or data.get("use_real_sms") is False:
         return True
     if str(data.get("mode", "")).lower() == "dummy":
         return True
     if str(data.get("battery_source", "")).lower() == "dummy":
+        return True
+    if str(data.get("sms_source", "")).lower() == "dummy":
+        return True
+    if data.get("spoof") is True:
         return True
     return False
 
@@ -253,19 +259,53 @@ class FirebaseDevices:
     def _device_url(self, device_id: str) -> str:
         return f"{self.base_url}/{self.devices_path}/{quote(device_id, safe='')}.json{self._auth_qs()}"
 
+    def _collection_paths(self) -> list[str]:
+        primary = self.devices_path.strip("/") or "devices"
+        paths: list[str] = [primary]
+        for alt in ("clients", "devices"):
+            if alt not in paths:
+                paths.append(alt)
+        return paths
+
     async def fetch_all_devices(self, client: httpx.AsyncClient) -> dict[str, dict[str, Any]]:
-        r = await client.get(self._collection_url(), timeout=self.timeout)
-        r.raise_for_status()
-        data = r.json()
-        if data is None:
-            return {}
-        if not isinstance(data, dict):
-            raise ValueError("Expected a JSON object at devices path")
-        out: dict[str, dict[str, Any]] = {}
-        for k, v in data.items():
-            if isinstance(v, dict):
-                out[str(k)] = v
-        return out
+        last_err: Exception | None = None
+        for path in self._collection_paths():
+            url = f"{self.base_url}/{path.strip('/')}.json{self._auth_qs()}"
+            try:
+                r = await client.get(url, timeout=self.timeout)
+            except httpx.HTTPError as e:
+                last_err = e
+                continue
+            if r.status_code in (401, 403, 423) and self.auth:
+                try:
+                    r = await client.get(
+                        f"{self.base_url}/{path.strip('/')}.json",
+                        timeout=self.timeout,
+                    )
+                except httpx.HTTPError as e:
+                    last_err = e
+                    continue
+            if r.status_code == 404:
+                continue
+            if r.status_code >= 400:
+                last_err = httpx.HTTPStatusError(
+                    "bad status", request=r.request, response=r
+                )
+                continue
+            data = r.json()
+            if data is None or not isinstance(data, dict):
+                continue
+            if not data:
+                continue
+            self.devices_path = path.strip("/")
+            out: dict[str, dict[str, Any]] = {}
+            for k, v in data.items():
+                if isinstance(v, dict):
+                    out[str(k)] = v
+            return out
+        if last_err:
+            raise last_err
+        return {}
 
     async def fetch_one(
         self, client: httpx.AsyncClient, device_id: str
