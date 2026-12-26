@@ -24,7 +24,8 @@ from telegram.ext import (
 from firebase_client import FirebaseDevices
 from job_runner import spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
-from worker_pool import DEVICE_PATCH_CONCURRENCY, MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
+from panel_filter import filter_alive_panels
+from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
 
@@ -43,6 +44,8 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
+VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "1").lower() not in ("0", "false", "no")
+PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "28"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -180,13 +183,10 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
     await update.message.reply_text(
-        "**Panel Manager**\n\n"
-        "📂 `.txt` bhejo (caption: `addtxt`) — saari Firebase ek saath add\n"
-        "`/db` — kitni Firebase loaded\n"
-        "`/on` — 🟢 Online / ⚫ Offline scan\n"
-        "`/clean` — tags + dummy fix (sab loaded FB)\n"
-        "`/set` — optional txt load\n\n"
-        f"👷 **{MAX_PARALLEL_CHATS} users** · **{PANEL_CONCURRENCY}** DB · **{DEVICE_PATCH_CONCURRENCY}** device/worker",
+        "**Panel Bot**\n\n"
+        "📂 `.txt` + `addtxt` — valid Firebase add (dead skip)\n"
+        "`/db` · `/on` 🟢⚫ · `/clean` tag/dummy/SMS fix\n\n"
+        "_Online/offline same rehega · purana SMS backup safe_",
         parse_mode="Markdown",
     )
 
@@ -254,7 +254,7 @@ async def _run_full_clean(
     client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
-    total_tags = total_dummy = failed = 0
+    devices_fixed = failed = skipped_timeout = 0
     explicit = sess.config.device_ids
     pool: WorkerPool = context.application.bot_data["pool"]
     n = len(sess.panels)
@@ -264,15 +264,21 @@ async def _run_full_clean(
     async def _panel_clean(fb: FirebaseDevices) -> tuple[int, int]:
         return await fb.full_panel_clean(client, explicit)
 
+    async def _clean_fb(fb: FirebaseDevices) -> tuple[int, int]:
+        return await asyncio.wait_for(_panel_clean(fb), timeout=PANEL_JOB_TIMEOUT)
+
     async def one_panel(i: int) -> None:
-        nonlocal done, total_tags, total_dummy, failed
+        nonlocal done, devices_fixed, failed, skipped_timeout
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
             ok = False
-            dev_n = patch_n = 0
+            patch_n = 0
             try:
-                dev_n, patch_n = await _panel_clean(fb)
+                _total, patch_n = await _clean_fb(fb)
                 ok = True
+            except asyncio.TimeoutError:
+                skipped_timeout += 1
+                log.warning("clean timeout %s", fb.base_url)
             except httpx.HTTPStatusError as e:
                 code = e.response.status_code
                 if fb.auth and code in (401, 403, 423):
@@ -280,8 +286,10 @@ async def _run_full_clean(
                         fb.base_url, None, fb.devices_path, fb.timeout
                     )
                     try:
-                        dev_n, patch_n = await _panel_clean(fb_open)
+                        _total, patch_n = await _clean_fb(fb_open)
                         ok = True
+                    except asyncio.TimeoutError:
+                        skipped_timeout += 1
                     except Exception as e2:
                         log.warning("clean failed %s: %s", fb.base_url, e2)
                 else:
@@ -291,8 +299,7 @@ async def _run_full_clean(
         async with state_lock:
             done += 1
             if ok:
-                total_tags += patch_n
-                total_dummy += patch_n
+                devices_fixed += patch_n
             else:
                 failed += 1
 
@@ -301,18 +308,18 @@ async def _run_full_clean(
             try:
                 async with state_lock:
                     d = done
+                async with state_lock:
+                    fix = devices_fixed
                 await status_msg.edit_text(
-                    f"⚡ **{PANEL_CONCURRENCY}** workers\n"
-                    f"🧹 DBs **{d}/{n}** · devices patched: **{total_tags}**"
+                    f"🧹 **{d}/{n}** DB\n"
+                    f"🔧 devices fix: **{fix}**"
                 )
             except Exception:
                 pass
             await asyncio.sleep(2)
 
     try:
-        await status_msg.edit_text(
-            f"⚡ **{PANEL_CONCURRENCY}** workers start · **{n}** Firebase…"
-        )
+        await status_msg.edit_text(f"🧹 Clean · **{n}** Firebase…")
         tick = asyncio.create_task(progress_tick())
         await asyncio.gather(*[one_panel(i) for i in range(n)])
         tick.cancel()
@@ -321,12 +328,19 @@ async def _run_full_clean(
         except asyncio.CancelledError:
             pass
         elapsed = int(time.time() - t0)
-        fail_line = f"\n⚠️ Skip/err: **{failed}** DB" if failed else ""
+        extra = []
+        if failed:
+            extra.append(f"err DB: **{failed}**")
+        if skipped_timeout:
+            extra.append(f"slow skip: **{skipped_timeout}**")
+        tail = " · ".join(extra)
         body = (
-            f"✅ **Done!** clean tags + dummy\n\n"
-            f"📂 DBs: **{n - failed}/{n}** ok{fail_line}\n"
-            f"🧹 Tags: **{total_tags}** · Dummy→real: **{total_dummy}**\n"
-            f"⏱️ {elapsed}s · real SMS · real battery · real id"
+            f"✅ **Done** · clean\n\n"
+            f"📂 DB **{n - failed}/{n}**"
+            + (f" · {tail}" if tail else "")
+            + f"\n🔧 Devices fix: **{devices_fixed}**\n"
+            f"📱 Online/offline · SMS backup **same**\n"
+            f"⏱️ {elapsed}s"
         )
         await status_msg.edit_text(body, parse_mode="Markdown")
     except Exception as e:
@@ -406,16 +420,15 @@ async def _run_scan(
                 async with scan_lock:
                     d, dt, on, off = scan_done, dev_total, online, offline
                 await status_msg.edit_text(
-                    f"⚡ **{PANEL_CONCURRENCY}** workers\n"
-                    f"⏳ DBs **{d}/{n}**\n"
-                    f"Devices: **{dt}** · 🟢 **{on}** · ⚫ **{off}**"
+                    f"⏳ **{d}/{n}** DB\n"
+                    f"📱 **{dt}** · 🟢 **{on}** · ⚫ **{off}**"
                 )
             except Exception:
                 pass
             await asyncio.sleep(2)
 
     try:
-        await status_msg.edit_text(f"⚡ Scan · **{PANEL_CONCURRENCY}** workers · **{n}** DBs")
+        await status_msg.edit_text(f"🔎 Scan · **{n}** DB")
 
         async def collect(i: int) -> None:
             nonlocal dbs_done, dev_total, online, offline
@@ -442,11 +455,10 @@ async def _run_scan(
 
         elapsed = int(time.time() - t0)
         await status_msg.edit_text(
-            f"✅ **Done!** {filter_label}\n\n"
-            f"📂 DBs: **{dbs_done}/{n}**\n"
-            f"📱 Devices: **{dev_total}** · 🟢 **{online}** · ⚫ **{offline}**\n"
-            f"⏱️ {elapsed}s\n\n"
-            "`/clean` se tags + dummy fix",
+            f"✅ **Done** · {filter_label}\n\n"
+            f"📂 **{dbs_done}/{n}** DB\n"
+            f"📱 🟢 **{online}** · ⚫ **{offline}** · total **{dev_total}**\n"
+            f"⏱️ {elapsed}s",
             parse_mode="Markdown",
             reply_markup=_on_status_menu(),
         )
@@ -471,6 +483,24 @@ async def _handle_txt_content(
     if found > MAX_PANELS_PER_FILE:
         cfg.panels = cfg.panels[:MAX_PANELS_PER_FILE]
 
+    skipped_dead = 0
+    if VALIDATE_ON_ADD and cfg.panels:
+        devices_path = cfg.devices_path or DEFAULT_DEVICES_PATH
+        pool: WorkerPool | None = context.application.bot_data.get("pool") if context.application else None
+        http = pool.client if pool and pool.client else None
+        if http is None:
+            async with httpx.AsyncClient(timeout=15.0) as tmp:
+                alive, skipped_dead, _ = await filter_alive_panels(
+                    tmp, cfg.panels, devices_path
+                )
+        else:
+            alive, skipped_dead, _ = await filter_alive_panels(
+                http, cfg.panels, devices_path
+            )
+        cfg = UploadConfig(
+            panels=alive, devices_path=cfg.devices_path, device_ids=cfg.device_ids
+        )
+
     incoming = _panels_from_cfg(cfg)
     existing: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
     merged, new_n = _merge_panels(existing, incoming)
@@ -478,9 +508,10 @@ async def _handle_txt_content(
     context.chat_data[GLOBAL_CFG_KEY] = cfg
 
     body = (
-        f"📂 **{len(incoming)}** firebases · **{new_n}** naye | "
-        f"Tera total: **{len(merged)}**"
+        f"📂 **{len(incoming)}** valid · **{new_n}** naye | total: **{len(merged)}**"
     )
+    if skipped_dead:
+        body += f"\n⏭ dead/empty skip: **{skipped_dead}**"
     if found > MAX_PANELS_PER_FILE:
         body += f"\n(limit: pehle {MAX_PANELS_PER_FILE} lines is file se)"
 
@@ -499,7 +530,7 @@ async def _handle_txt_content(
 async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message or not update.message.document:
         return
-    await update.message.reply_text("📥 File read…")
+    await update.message.reply_text("📥 …")
     doc = update.message.document
     tg_file = await doc.get_file()
     raw = bytes(await tg_file.download_as_bytearray())

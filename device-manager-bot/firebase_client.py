@@ -11,20 +11,25 @@ import httpx
 
 DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
 
-CLEAN_PATCH: dict[str, Any] = {
+# Metadata only — never overwrite power/online/last_seen or SMS backup trees.
+CLEAN_META: dict[str, Any] = {
     "mode": "clean",
     "dummy": False,
     "dummy_mode": False,
     "battery_source": "real",
     "sms_source": "real",
-    "battery": "real",
-    "sms": "real",
-    "power": "on",
     "use_real_sms": True,
     "use_real_battery": True,
     "real_device": True,
     "spoof": False,
     "tag_cleared": True,
+    "hide_sms": None,
+    "sms_hidden": False,
+    "show_sms": True,
+    "show_backup_sms": True,
+    "backup_sms_visible": True,
+    "use_backup_sms": True,
+    "dummy_sms": False,
 }
 
 DUMMY_PATCH: dict[str, Any] = {
@@ -70,8 +75,9 @@ def real_device_id(device_id: str, row: dict[str, Any]) -> str:
 
 
 def build_full_clean_patch(device_id: str, row: dict[str, Any]) -> dict[str, Any]:
+    """Patch only flags/ids/tags — SMS/messages nodes untouched (PATCH merge)."""
     rid = real_device_id(device_id, row)
-    payload: dict[str, Any] = dict(CLEAN_PATCH)
+    payload: dict[str, Any] = dict(CLEAN_META)
     payload["device_id"] = rid
     payload["real_device_id"] = rid
     payload["display_id"] = rid
@@ -84,6 +90,26 @@ def build_full_clean_patch(device_id: str, row: dict[str, Any]) -> dict[str, Any
             if any(isinstance(x, str) and x.startswith("@") for x in v):
                 payload[k] = None
     return payload
+
+
+def device_needs_clean(device_id: str, row: dict[str, Any]) -> bool:
+    if device_id.startswith("@"):
+        return True
+    if is_dummy_node(row):
+        return True
+    if has_tag(row, device_id):
+        return True
+    if str(row.get("sms_source", "")).lower() == "dummy":
+        return True
+    if str(row.get("battery_source", "")).lower() == "dummy":
+        return True
+    for flag in ("hide_sms", "sms_hidden", "dummy_sms", "block_sms"):
+        v = row.get(flag)
+        if v is True or (isinstance(v, str) and v.lower() in ("true", "1", "yes")):
+            return True
+    if row.get("spoof") is True:
+        return True
+    return False
 
 
 def has_tag(row: dict[str, Any], device_id: str) -> bool:
@@ -282,21 +308,35 @@ class FirebaseDevices:
                 return None
 
     async def clean_tags(
-        self, client: httpx.AsyncClient, explicit_ids: list[str]
+        self,
+        client: httpx.AsyncClient,
+        explicit_ids: list[str],
+        preload: dict[str, dict[str, Any]] | None = None,
     ) -> list[str]:
-        """Remove every @ tag, restore real id/sms/battery on all devices (parallel patches)."""
-        targets = await self.resolve_targets(client, explicit_ids)
+        """Fix tagged/dummy/hidden-SMS devices only (parallel patches)."""
+        targets = (
+            preload
+            if preload is not None
+            else await self.resolve_targets(client, explicit_ids)
+        )
         if explicit_ids:
             for did in explicit_ids:
                 if did not in targets:
                     targets[did] = {}
         if not targets:
             return []
+        work = {
+            did: row
+            for did, row in targets.items()
+            if device_needs_clean(did, row)
+        }
+        if not work:
+            return []
         sem = asyncio.Semaphore(DEVICE_PATCH_CONCURRENCY)
         results = await asyncio.gather(
             *[
                 self._clean_one_device(client, did, row, sem)
-                for did, row in targets.items()
+                for did, row in work.items()
             ],
             return_exceptions=True,
         )
@@ -309,6 +349,7 @@ class FirebaseDevices:
     async def full_panel_clean(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> tuple[int, int]:
-        """One fetch + parallel clean (tags + dummy fields). Returns (devices, ok_count)."""
-        changed = await self.clean_tags(client, explicit_ids)
-        return len(changed), len(changed)
+        """One fetch + fix only tagged/dummy/hidden-SMS devices. (total, fixed)."""
+        targets = await self.resolve_targets(client, explicit_ids)
+        changed = await self.clean_tags(client, explicit_ids, preload=targets)
+        return len(targets), len(changed)
