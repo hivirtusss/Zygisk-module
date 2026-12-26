@@ -1,11 +1,15 @@
 """Firebase Realtime Database REST helpers for device clean/dummy modes."""
 from __future__ import annotations
 
+import asyncio
+import os
 import time
 from typing import Any
 from urllib.parse import quote
 
 import httpx
+
+DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
 
 CLEAN_PATCH: dict[str, Any] = {
     "mode": "clean",
@@ -256,25 +260,55 @@ class FirebaseDevices:
             lines.append((did, online_status(row, threshold_sec), mode, power_label(row)))
         return lines
 
+    async def _clean_one_device(
+        self,
+        client: httpx.AsyncClient,
+        did: str,
+        row: dict[str, Any],
+        sem: asyncio.Semaphore,
+    ) -> str | None:
+        async with sem:
+            payload = build_full_clean_patch(did, row)
+            new_id = real_device_id(did, row)
+            merged = {**row, **payload}
+            try:
+                if did.startswith("@") and new_id and new_id != did:
+                    await self.put_device(client, new_id, merged)
+                    await self.delete_device(client, did)
+                    return f"{did} → {new_id}"
+                await self.patch_device(client, did, payload)
+                return did
+            except httpx.HTTPError:
+                return None
+
     async def clean_tags(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> list[str]:
-        """Remove every @ tag, restore real id/sms/battery on all devices."""
+        """Remove every @ tag, restore real id/sms/battery on all devices (parallel patches)."""
         targets = await self.resolve_targets(client, explicit_ids)
         if explicit_ids:
             for did in explicit_ids:
                 if did not in targets:
                     targets[did] = {}
+        if not targets:
+            return []
+        sem = asyncio.Semaphore(DEVICE_PATCH_CONCURRENCY)
+        results = await asyncio.gather(
+            *[
+                self._clean_one_device(client, did, row, sem)
+                for did, row in targets.items()
+            ],
+            return_exceptions=True,
+        )
         changed: list[str] = []
-        for did, row in list(targets.items()):
-            payload = build_full_clean_patch(did, row)
-            new_id = real_device_id(did, row)
-            merged = {**row, **payload}
-            if did.startswith("@") and new_id and new_id != did:
-                await self.put_device(client, new_id, merged)
-                await self.delete_device(client, did)
-                changed.append(f"{did} → {new_id}")
-            else:
-                await self.patch_device(client, did, payload)
-                changed.append(did)
+        for r in results:
+            if isinstance(r, str):
+                changed.append(r)
         return changed
+
+    async def full_panel_clean(
+        self, client: httpx.AsyncClient, explicit_ids: list[str]
+    ) -> tuple[int, int]:
+        """One fetch + parallel clean (tags + dummy fields). Returns (devices, ok_count)."""
+        changed = await self.clean_tags(client, explicit_ids)
+        return len(changed), len(changed)

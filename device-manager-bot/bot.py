@@ -24,7 +24,7 @@ from telegram.ext import (
 from firebase_client import FirebaseDevices
 from job_runner import spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
-from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
+from worker_pool import DEVICE_PATCH_CONCURRENCY, MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
 
@@ -186,7 +186,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "`/on` — 🟢 Online / ⚫ Offline scan\n"
         "`/clean` — tags + dummy fix (sab loaded FB)\n"
         "`/set` — optional txt load\n\n"
-        f"👷 **{MAX_PARALLEL_CHATS} users** ek saath · **{PANEL_CONCURRENCY}** DB parallel",
+        f"👷 **{MAX_PARALLEL_CHATS} users** · **{PANEL_CONCURRENCY}** DB · **{DEVICE_PATCH_CONCURRENCY}** device/worker",
         parse_mode="Markdown",
     )
 
@@ -258,14 +258,21 @@ async def _run_full_clean(
     explicit = sess.config.device_ids
     pool: WorkerPool = context.application.bot_data["pool"]
     n = len(sess.panels)
-    batch = max(10, min(PANEL_CONCURRENCY, 60))
-    async def one_panel(i: int) -> tuple[int, int, bool]:
+    done = 0
+    state_lock = asyncio.Lock()
+
+    async def _panel_clean(fb: FirebaseDevices) -> tuple[int, int]:
+        return await fb.full_panel_clean(client, explicit)
+
+    async def one_panel(i: int) -> None:
+        nonlocal done, total_tags, total_dummy, failed
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
+            ok = False
+            dev_n = patch_n = 0
             try:
-                t = await fb.clean_tags(client, explicit)
-                d = await fb.clean_dummy_devices(client, explicit)
-                return len(t), len(d), True
+                dev_n, patch_n = await _panel_clean(fb)
+                ok = True
             except httpx.HTTPStatusError as e:
                 code = e.response.status_code
                 if fb.auth and code in (401, 403, 423):
@@ -273,34 +280,46 @@ async def _run_full_clean(
                         fb.base_url, None, fb.devices_path, fb.timeout
                     )
                     try:
-                        t = await fb_open.clean_tags(client, explicit)
-                        d = await fb_open.clean_dummy_devices(client, explicit)
-                        return len(t), len(d), True
-                    except Exception:
-                        log.warning("clean failed %s: %s", fb.base_url, e)
-                        return 0, 0, False
-                log.warning("clean failed %s: %s", fb.base_url, e)
-                return 0, 0, False
+                        dev_n, patch_n = await _panel_clean(fb_open)
+                        ok = True
+                    except Exception as e2:
+                        log.warning("clean failed %s: %s", fb.base_url, e2)
+                else:
+                    log.warning("clean failed %s: %s", fb.base_url, e)
             except Exception as e:
                 log.warning("clean failed %s: %s", fb.base_url, e)
-                return 0, 0, False
+        async with state_lock:
+            done += 1
+            if ok:
+                total_tags += patch_n
+                total_dummy += patch_n
+            else:
+                failed += 1
 
-    try:
-        for start in range(0, n, batch):
-            end = min(start + batch, n)
-            results = await asyncio.gather(
-                *[one_panel(i) for i in range(start, end)], return_exceptions=True
-            )
-            for r in results:
-                if isinstance(r, tuple) and len(r) == 3:
-                    total_tags += r[0]
-                    total_dummy += r[1]
-                    if not r[2]:
-                        failed += 1
+    async def progress_tick() -> None:
+        while done < n:
             try:
-                await status_msg.edit_text(f"🧹 DBs **{end}/{n}** …")
+                async with state_lock:
+                    d = done
+                await status_msg.edit_text(
+                    f"⚡ **{PANEL_CONCURRENCY}** workers\n"
+                    f"🧹 DBs **{d}/{n}** · devices patched: **{total_tags}**"
+                )
             except Exception:
                 pass
+            await asyncio.sleep(2)
+
+    try:
+        await status_msg.edit_text(
+            f"⚡ **{PANEL_CONCURRENCY}** workers start · **{n}** Firebase…"
+        )
+        tick = asyncio.create_task(progress_tick())
+        await asyncio.gather(*[one_panel(i) for i in range(n)])
+        tick.cancel()
+        try:
+            await tick
+        except asyncio.CancelledError:
+            pass
         elapsed = int(time.time() - t0)
         fail_line = f"\n⚠️ Skip/err: **{failed}** DB" if failed else ""
         body = (
@@ -328,19 +347,36 @@ async def _run_scan(
     dbs_done = 0
     dev_total = online = offline = 0
     pool: WorkerPool = context.application.bot_data["pool"]
-    batch = max(10, min(PANEL_CONCURRENCY, 60))
     filter_label = {"online": "🟢 Online", "offline": "⚫ Offline", "both": "🔄 Both"}.get(
         mode, mode
     )
-    last_edit = 0.0
+    n = len(sess.panels)
+    scan_done = 0
+    scan_lock = asyncio.Lock()
+
+    async def _status(fb: FirebaseDevices):
+        return await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
 
     async def one_db(i: int) -> tuple[int, int, int]:
+        nonlocal scan_done
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
+            rows = None
             try:
-                rows = await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
+                rows = await _status(fb)
+            except httpx.HTTPStatusError as e:
+                if fb.auth and e.response.status_code in (401, 403, 423):
+                    fb_open = FirebaseDevices(
+                        fb.base_url, None, fb.devices_path, fb.timeout
+                    )
+                    try:
+                        rows = await _status(fb_open)
+                    except Exception:
+                        rows = []
+                else:
+                    rows = []
             except Exception:
-                return 0, 0, 0
+                rows = []
             on = off = 0
             for _, st, _, _pw in rows:
                 if mode == "online":
@@ -355,35 +391,49 @@ async def _run_scan(
                     else:
                         off += 1
             if mode == "online":
-                return on, on, 0
-            if mode == "offline":
-                return off, 0, off
-            return len(rows), on, off
+                out = on, on, 0
+            elif mode == "offline":
+                out = off, 0, off
+            else:
+                out = len(rows), on, off
+        async with scan_lock:
+            scan_done += 1
+        return out
+
+    async def scan_tick() -> None:
+        while scan_done < n:
+            try:
+                async with scan_lock:
+                    d, dt, on, off = scan_done, dev_total, online, offline
+                await status_msg.edit_text(
+                    f"⚡ **{PANEL_CONCURRENCY}** workers\n"
+                    f"⏳ DBs **{d}/{n}**\n"
+                    f"Devices: **{dt}** · 🟢 **{on}** · ⚫ **{off}**"
+                )
+            except Exception:
+                pass
+            await asyncio.sleep(2)
 
     try:
-        n = len(sess.panels)
-        for batch_start in range(0, n, batch):
-            batch_end = min(batch_start + batch, n)
-            results = await asyncio.gather(
-                *[one_db(j) for j in range(batch_start, batch_end)], return_exceptions=True
-            )
-            for r in results:
+        await status_msg.edit_text(f"⚡ Scan · **{PANEL_CONCURRENCY}** workers · **{n}** DBs")
+
+        async def collect(i: int) -> None:
+            nonlocal dbs_done, dev_total, online, offline
+            r = await one_db(i)
+            total, on, off = r
+            async with scan_lock:
                 dbs_done += 1
-                if isinstance(r, tuple):
-                    total, on, off = r
-                    dev_total += total
-                    online += on
-                    offline += off
-            now = time.time()
-            if now - last_edit >= 1.0 or batch_end == n:
-                last_edit = now
-                try:
-                    await status_msg.edit_text(
-                        f"⏳ DBs **{dbs_done}/{n}**\n"
-                        f"Devices: {dev_total} · 🟢 {online} · ⚫ {offline}"
-                    )
-                except Exception:
-                    pass
+                dev_total += total
+                online += on
+                offline += off
+
+        tick = asyncio.create_task(scan_tick())
+        await asyncio.gather(*[collect(i) for i in range(n)])
+        tick.cancel()
+        try:
+            await tick
+        except asyncio.CancelledError:
+            pass
 
         if auto_clean:
             await status_msg.edit_text("🧹 Scan done — auto clean tags + dummy…")
