@@ -2,6 +2,7 @@
 """Telegram bot: /set → txt (multi Firebase) → select panel → clean / status / clean tags."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 from dataclasses import dataclass, field
@@ -20,7 +21,7 @@ from telegram.ext import (
 
 from firebase_client import FirebaseDevices
 from firebase_validate import PanelCheck, validate_panel
-from txt_parser import FirebasePanel, UploadConfig, parse_txt
+from txt_parser import UploadConfig, parse_txt
 
 load_dotenv()
 
@@ -38,6 +39,7 @@ ALLOWED = {
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
+MAX_PANELS_VALIDATE = int(os.getenv("MAX_PANELS_VALIDATE", "250"))
 
 AWAITING_TXT = "awaiting_txt"
 PANELS_KEY = "panels"
@@ -153,30 +155,32 @@ async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     )
 
 
-async def _handle_txt_content(
-    update: Update, context: ContextTypes.DEFAULT_TYPE, text: str
+async def _validate_panels_parallel(
+    panels: list, path: str
+) -> list[PanelCheck]:
+    sem = asyncio.Semaphore(15)
+
+    async def one(panel) -> PanelCheck:
+        async with sem:
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                return await validate_panel(client, panel.url, panel.auth, path)
+
+    return list(await asyncio.gather(*[one(p) for p in panels]))
+
+
+async def _finish_upload(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    status_msg,
+    cfg: UploadConfig,
 ) -> None:
-    if not update.message:
-        return
-    try:
-        cfg = parse_txt(text)
-    except ValueError as e:
-        await update.message.reply_text(f"Parse error: {e}")
-        return
-
-    found = len(cfg.panels)
-    await update.message.reply_text(
-        f"Found **{found}** Firebase URL — check ho rahi hain…",
-        parse_mode="Markdown",
-    )
-
     path = cfg.devices_path or DEFAULT_DEVICES_PATH
-    checks: list[PanelCheck] = []
-    async with httpx.AsyncClient(timeout=45.0) as client:
-        for panel in cfg.panels:
-            checks.append(
-                await validate_panel(client, panel.url, panel.auth, path)
-            )
+    try:
+        checks = await _validate_panels_parallel(cfg.panels, path)
+    except Exception as e:
+        log.exception("validate")
+        await context.bot.send_message(chat_id, f"Check fail: {e}")
+        return
 
     ok_checks = [c for c in checks if c.ok]
     bad = [c for c in checks if not c.ok]
@@ -185,7 +189,7 @@ async def _handle_txt_content(
         lines = ["Koi valid Firebase nahi.\n"]
         for c in bad[:8]:
             lines.append(f"• `{c.label}` — {c.detail}")
-        await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
+        await context.bot.send_message(chat_id, "\n".join(lines), parse_mode="Markdown")
         return
 
     stored = [
@@ -193,8 +197,8 @@ async def _handle_txt_content(
         for c in ok_checks
     ]
     sess = Session(config=cfg, panels=stored)
-    context.chat_data[CONFIG_KEY] = sess
-    context.chat_data[AWAITING_TXT] = False
+    context.application.chat_data[chat_id][CONFIG_KEY] = sess
+    context.application.chat_data[chat_id][AWAITING_TXT] = False
 
     msg = [f"**Added {len(ok_checks)} Firebase** ✓\n"]
     for i, c in enumerate(ok_checks, 1):
@@ -203,11 +207,49 @@ async def _handle_txt_content(
     if bad:
         msg.append(f"\nSkip: **{len(bad)}** invalid")
     msg.append("\nFirebase select karo:")
+    body = "\n".join(msg)
 
-    await update.message.reply_text(
-        "\n".join(msg),
+    try:
+        await status_msg.edit_text(
+            body,
+            parse_mode="Markdown",
+            reply_markup=_panel_select_menu(stored),
+        )
+    except Exception:
+        await context.bot.send_message(
+            chat_id,
+            body,
+            parse_mode="Markdown",
+            reply_markup=_panel_select_menu(stored),
+        )
+
+
+async def _handle_txt_content(
+    update: Update, context: ContextTypes.DEFAULT_TYPE, text: str
+) -> None:
+    if not update.message or not update.effective_chat:
+        return
+    chat_id = update.effective_chat.id
+    try:
+        cfg = parse_txt(text)
+    except ValueError as e:
+        await update.message.reply_text(f"Parse error: {e}")
+        return
+
+    found = len(cfg.panels)
+    truncated = ""
+    if found > MAX_PANELS_VALIDATE:
+        truncated = f"\n(pehle **{MAX_PANELS_VALIDATE}** check — total {found})"
+        cfg.panels = cfg.panels[:MAX_PANELS_VALIDATE]
+
+    status_msg = await update.message.reply_text(
+        f"Found **{found}** Firebase URL — check ho rahi hain…{truncated}",
         parse_mode="Markdown",
-        reply_markup=_panel_select_menu(stored),
+    )
+    context.chat_data[AWAITING_TXT] = False
+
+    context.application.create_task(
+        _finish_upload(context, chat_id, status_msg, cfg)
     )
 
 
@@ -231,7 +273,8 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = update.message.text.strip()
     if text.startswith("/"):
         return
-    if "firebaseio.com" not in text and "firebasedatabase.app" not in text:
+    low = text.lower()
+    if "firebaseio" not in low and "firebasedatabase" not in low:
         return
     await _handle_txt_content(update, context, text)
 
@@ -372,10 +415,31 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
 
 
+async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    log.exception("handler error: %s", context.error)
+    chat = getattr(update, "effective_chat", None)
+    if chat and context.error:
+        try:
+            await context.bot.send_message(
+                chat.id, f"Error: {context.error}"
+            )
+        except Exception:
+            pass
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
-    app = Application.builder().token(TOKEN).build()
+    app = (
+        Application.builder()
+        .token(TOKEN)
+        .connect_timeout(60)
+        .read_timeout(60)
+        .write_timeout(60)
+        .get_updates_read_timeout(90)
+        .build()
+    )
+    app.add_error_handler(on_error)
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("set", cmd_set))

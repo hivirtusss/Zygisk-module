@@ -9,6 +9,11 @@ FIREBASE_URL_RE = re.compile(
     r"(?:/[^\s\"'<>|\\,;\]]*)?",
     re.IGNORECASE,
 )
+FIREBASE_HOST_RE = re.compile(
+    r"(?:https?://)?([a-zA-Z0-9._-]+\.(?:firebaseio\.com|firebasedatabase\.app))"
+    r"(?:/[^\s\"'<>|\\,;\]]*)?",
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -46,14 +51,20 @@ def _split_url_auth(line: str) -> tuple[str, str | None]:
 def _extract_urls_from_blob(content: str) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
-    for m in FIREBASE_URL_RE.finditer(content):
+
+    def add(raw: str) -> None:
         try:
-            url = _norm_url(m.group(0))
+            url = _norm_url(raw if raw.startswith("http") else f"https://{raw}")
         except ValueError:
-            continue
+            return
         if url not in seen:
             seen.add(url)
             out.append(url)
+
+    for m in FIREBASE_URL_RE.finditer(content):
+        add(m.group(0))
+    for m in FIREBASE_HOST_RE.finditer(content):
+        add(m.group(1))
     return out
 
 
