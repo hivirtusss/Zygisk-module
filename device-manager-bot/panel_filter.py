@@ -10,11 +10,13 @@ from txt_parser import FirebasePanel
 
 VALIDATE_CONCURRENCY = int(os.getenv("VALIDATE_CONCURRENCY", "80"))
 VALIDATE_TIMEOUT = float(os.getenv("VALIDATE_TIMEOUT_SEC", "10"))
+PANEL_ALIVE_TIMEOUT = float(os.getenv("PANEL_ALIVE_TIMEOUT_SEC", "5"))
 
 
 async def _shallow_devices(
-    client: httpx.AsyncClient, fb: FirebaseDevices
+    client: httpx.AsyncClient, fb: FirebaseDevices, timeout: float | None = None
 ) -> tuple[bool, int]:
+    req_timeout = timeout if timeout is not None else VALIDATE_TIMEOUT
     auth_q = fb._auth_qs()
     if auth_q:
         url = f"{fb._collection_url()}&shallow=true"
@@ -22,7 +24,7 @@ async def _shallow_devices(
         url = f"{fb._collection_url()}?shallow=true"
 
     try:
-        r = await client.get(url, timeout=VALIDATE_TIMEOUT)
+        r = await client.get(url, timeout=req_timeout)
     except httpx.HTTPError:
         return False, 0
 
@@ -35,24 +37,25 @@ async def _shallow_devices(
         return True, 0
 
     if r.status_code == 404:
-        return await _root_shallow(client, fb)
+        return await _root_shallow(client, fb, req_timeout)
 
     if r.status_code >= 400:
         return False, 0
 
     data = r.json()
     if data is None:
-        return await _root_shallow(client, fb)
+        return await _root_shallow(client, fb, req_timeout)
     if not isinstance(data, dict):
         return False, 0
     if len(data) == 0:
-        return await _root_shallow(client, fb)
+        return await _root_shallow(client, fb, req_timeout)
     return True, len(data)
 
 
 async def _root_shallow(
-    client: httpx.AsyncClient, fb: FirebaseDevices
+    client: httpx.AsyncClient, fb: FirebaseDevices, timeout: float | None = None
 ) -> tuple[bool, int]:
+    req_timeout = timeout if timeout is not None else VALIDATE_TIMEOUT
     auth_q = fb._auth_qs()
     root = f"{fb.base_url}/.json{auth_q}"
     if auth_q:
@@ -60,7 +63,7 @@ async def _root_shallow(
     else:
         root = f"{fb.base_url}/.json?shallow=true"
     try:
-        r = await client.get(root, timeout=VALIDATE_TIMEOUT)
+        r = await client.get(root, timeout=req_timeout)
     except httpx.HTTPError:
         return False, 0
     if r.status_code in (401, 403, 423):
@@ -90,7 +93,7 @@ async def panel_is_reachable(
     """False = dead host / empty DB — skip on clean & scan."""
     for path in _paths_to_try(devices_path):
         fb = FirebaseDevices(panel.url, panel.auth, path)
-        ok, count = await _shallow_devices(client, fb)
+        ok, count = await _shallow_devices(client, fb, PANEL_ALIVE_TIMEOUT)
         if ok:
             return True
         if count == 0 and not ok:

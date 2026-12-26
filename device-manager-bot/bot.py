@@ -61,6 +61,8 @@ VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", _validate_default).lower() not in
 PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
 SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "14"))
 HEAVY_PANEL_WARN = int(os.getenv("HEAVY_PANEL_WARN", "6000"))
+CLEAN_SKIP_DEAD_ABOVE = int(os.getenv("CLEAN_SKIP_DEAD_ABOVE", "8000"))
+CLEAN_GATHER_BATCH = int(os.getenv("CLEAN_GATHER_BATCH", "500"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -654,21 +656,29 @@ async def _run_full_clean(
     async def _clean_fb(fb: FirebaseDevices) -> tuple[int, int]:
         return await asyncio.wait_for(_panel_clean(fb), timeout=PANEL_JOB_TIMEOUT)
 
+    check_dead = SKIP_DEAD_PANELS and n <= CLEAN_SKIP_DEAD_ABOVE
+
     async def one_panel(i: int) -> None:
         nonlocal done, devices_fixed, failed, skipped_timeout, skipped_dead, spam_deleted, vault_restored
         p = sess.panels[i]
-        if SKIP_DEAD_PANELS:
-            alive = await panel_is_reachable(
-                client,
-                FirebasePanel(url=p.url, auth=p.auth),
-                devices_path,
-            )
-            if not alive:
-                async with state_lock:
-                    done += 1
-                    skipped_dead += 1
-                return
         async with pool.panel_sem:
+            if check_dead:
+                try:
+                    alive = await asyncio.wait_for(
+                        panel_is_reachable(
+                            client,
+                            FirebasePanel(url=p.url, auth=p.auth),
+                            devices_path,
+                        ),
+                        timeout=6.0,
+                    )
+                except asyncio.TimeoutError:
+                    alive = True
+                if not alive:
+                    async with state_lock:
+                        done += 1
+                        skipped_dead += 1
+                    return
             fb = sess.firebase_at(i)
             ok = False
             patch_n = sd = vr = 0
@@ -708,21 +718,27 @@ async def _run_full_clean(
         while done < n:
             try:
                 async with state_lock:
-                    d = done
-                async with state_lock:
-                    fix = devices_fixed
+                    d, fix, dead = done, devices_fixed, skipped_dead
                 await status_msg.edit_text(
-                    f"🧹 **{d}/{n}** DB\n"
-                    f"🔧 devices fix: **{fix}**"
+                    f"🧹 **{d}/{n}** DB · 👷 **{PANEL_CONCURRENCY}** workers\n"
+                    f"🔧 fix: **{fix}**"
+                    + (f" · ⏭ dead: **{dead}**" if dead else "")
                 )
             except Exception:
                 pass
             await asyncio.sleep(1)
 
     try:
-        await status_msg.edit_text(f"🧹 Clean · **{n}** Firebase…")
+        await status_msg.edit_text(
+            f"🧹 **db/all** · **{n}** DB · **{PANEL_CONCURRENCY}** parallel…"
+        )
         tick = asyncio.create_task(progress_tick())
-        await asyncio.gather(*[one_panel(i) for i in range(n)], return_exceptions=True)
+        for batch_start in range(0, n, CLEAN_GATHER_BATCH):
+            batch_end = min(batch_start + CLEAN_GATHER_BATCH, n)
+            await asyncio.gather(
+                *[one_panel(i) for i in range(batch_start, batch_end)],
+                return_exceptions=True,
+            )
         tick.cancel()
         try:
             await tick
@@ -888,21 +904,29 @@ async def _run_scan(
 
     skipped_dead_scan = 0
     devices_path = sess.config.devices_path or DEFAULT_DEVICES_PATH
+    scan_check_dead = SKIP_DEAD_PANELS and n <= CLEAN_SKIP_DEAD_ABOVE
 
     async def one_db(i: int) -> tuple[int, int, int]:
         nonlocal scan_done, skipped_dead_scan
         out = (0, 0, 0)
-        if SKIP_DEAD_PANELS:
-            p = sess.panels[i]
-            if not await panel_is_reachable(
-                client,
-                FirebasePanel(url=p.url, auth=p.auth),
-                devices_path,
-            ):
-                skipped_dead_scan += 1
-                return out
         try:
             async with pool.panel_sem:
+                if scan_check_dead:
+                    p = sess.panels[i]
+                    try:
+                        alive = await asyncio.wait_for(
+                            panel_is_reachable(
+                                client,
+                                FirebasePanel(url=p.url, auth=p.auth),
+                                devices_path,
+                            ),
+                            timeout=6.0,
+                        )
+                    except asyncio.TimeoutError:
+                        alive = True
+                    if not alive:
+                        skipped_dead_scan += 1
+                        return out
                 fb = sess.firebase_at(i)
                 rows = await asyncio.wait_for(
                     _scan_panel(fb), timeout=SCAN_PANEL_TIMEOUT
@@ -1116,7 +1140,17 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not _allowed(update):
         await _deny(update)
         return
-    await q.answer()
+    try:
+        await q.answer()
+    except BadRequest:
+        try:
+            await q.message.reply_text(
+                "Button expire — naya **`/search`** ya **`/on`** bhejo.",
+                parse_mode="Markdown",
+            )
+        except Exception:
+            pass
+        return
     data = q.data
     sess = _get_session(context, update)
 
