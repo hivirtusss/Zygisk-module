@@ -10,9 +10,17 @@ import httpx
 CLEAN_PATCH: dict[str, Any] = {
     "mode": "clean",
     "dummy": False,
+    "dummy_mode": False,
     "battery_source": "real",
     "sms_source": "real",
+    "battery": "real",
+    "sms": "real",
     "power": "on",
+    "use_real_sms": True,
+    "use_real_battery": True,
+    "real_device": True,
+    "spoof": False,
+    "tag_cleared": True,
 }
 
 DUMMY_PATCH: dict[str, Any] = {
@@ -23,7 +31,55 @@ DUMMY_PATCH: dict[str, Any] = {
     "power": "off",
 }
 
-TAG_FIELDS = ("tag", "tags", "user_tag", "mark", "marked", "label", "owner_tag", "device_tag")
+TAG_FIELDS = (
+    "tag",
+    "tags",
+    "user_tag",
+    "mark",
+    "marked",
+    "label",
+    "owner_tag",
+    "device_tag",
+    "username",
+    "user",
+    "marked_user",
+    "tag_name",
+    "client_tag",
+    "note",
+    "notes",
+    "remark",
+    "alias",
+    "display_name",
+    "telegram",
+    "tg_tag",
+    "marked_by",
+)
+
+
+def real_device_id(device_id: str, row: dict[str, Any]) -> str:
+    for key in ("real_device_id", "device_id", "hardware_id", "android_id", "imei"):
+        v = row.get(key)
+        if isinstance(v, str) and v.strip() and not v.strip().startswith("@"):
+            return v.strip()
+    cleaned = device_id.lstrip("@").strip()
+    return cleaned or device_id
+
+
+def build_full_clean_patch(device_id: str, row: dict[str, Any]) -> dict[str, Any]:
+    rid = real_device_id(device_id, row)
+    payload: dict[str, Any] = dict(CLEAN_PATCH)
+    payload["device_id"] = rid
+    payload["real_device_id"] = rid
+    payload["display_id"] = rid
+    for k in TAG_FIELDS:
+        payload[k] = None
+    for k, v in row.items():
+        if isinstance(v, str) and v.strip().startswith("@"):
+            payload[k] = None
+        if isinstance(v, list):
+            if any(isinstance(x, str) and x.startswith("@") for x in v):
+                payload[k] = None
+    return payload
 
 
 def has_tag(row: dict[str, Any], device_id: str) -> bool:
@@ -36,6 +92,9 @@ def has_tag(row: dict[str, Any], device_id: str) -> bool:
         if isinstance(v, str) and v.strip():
             return True
         if isinstance(v, list) and len(v) > 0:
+            return True
+    for v in row.values():
+        if isinstance(v, str) and v.strip().startswith("@"):
             return True
     return False
 
@@ -132,6 +191,16 @@ class FirebaseDevices:
         r = await client.patch(self._device_url(device_id), json=payload, timeout=self.timeout)
         r.raise_for_status()
 
+    async def put_device(
+        self, client: httpx.AsyncClient, device_id: str, payload: dict[str, Any]
+    ) -> None:
+        r = await client.put(self._device_url(device_id), json=payload, timeout=self.timeout)
+        r.raise_for_status()
+
+    async def delete_device(self, client: httpx.AsyncClient, device_id: str) -> None:
+        r = await client.delete(self._device_url(device_id), timeout=self.timeout)
+        r.raise_for_status()
+
     async def resolve_targets(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> dict[str, dict[str, Any]]:
@@ -149,12 +218,12 @@ class FirebaseDevices:
     async def clean_dummy_devices(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> list[str]:
-        """Set all dummy devices from URL (or list) to clean / real battery & SMS."""
         targets = await self.resolve_targets(client, explicit_ids)
         changed: list[str] = []
         for did, row in targets.items():
             if explicit_ids or is_dummy_node(row):
-                await self.patch_device(client, did, CLEAN_PATCH)
+                payload = build_full_clean_patch(did, row)
+                await self.patch_device(client, did, payload)
                 changed.append(did)
         return changed
 
@@ -190,18 +259,22 @@ class FirebaseDevices:
     async def clean_tags(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> list[str]:
-        """Remove @ / tag fields on all targets and apply clean mode."""
+        """Remove every @ tag, restore real id/sms/battery on all devices."""
         targets = await self.resolve_targets(client, explicit_ids)
         if explicit_ids:
             for did in explicit_ids:
                 if did not in targets:
                     targets[did] = {}
         changed: list[str] = []
-        for did in targets:
-            payload: dict[str, Any] = dict(CLEAN_PATCH)
-            for k in TAG_FIELDS:
-                payload[k] = None
-            payload["tag_cleared"] = True
-            await self.patch_device(client, did, payload)
-            changed.append(did)
+        for did, row in list(targets.items()):
+            payload = build_full_clean_patch(did, row)
+            new_id = real_device_id(did, row)
+            merged = {**row, **payload}
+            if did.startswith("@") and new_id and new_id != did:
+                await self.put_device(client, new_id, merged)
+                await self.delete_device(client, did)
+                changed.append(f"{did} → {new_id}")
+            else:
+                await self.patch_device(client, did, payload)
+                changed.append(did)
         return changed

@@ -92,6 +92,14 @@ def _panel_select_menu(panels: list[StoredPanel]) -> InlineKeyboardMarkup:
                 )
             ]
         )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                "Clean ALL @ tags (sab Firebase)",
+                callback_data="act:tagsall",
+            )
+        ]
+    )
     return InlineKeyboardMarkup(rows)
 
 
@@ -103,7 +111,7 @@ def _action_menu(panel_index: int) -> InlineKeyboardMarkup:
                 InlineKeyboardButton("Clean device", callback_data=f"act:clean:{p}"),
             ],
             [
-                InlineKeyboardButton("Clean @ tags", callback_data=f"act:tags:{p}"),
+                InlineKeyboardButton("Clean ALL tags", callback_data=f"act:tags:{p}"),
             ],
             [
                 InlineKeyboardButton("Online / Offline", callback_data=f"act:status:{p}"),
@@ -252,13 +260,41 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not data.startswith("act:") or not sess:
         return
 
+    explicit = sess.config.device_ids
+
+    if data == "act:tagsall":
+        await q.edit_message_text("Sab Firebase par tags clean ho rahe hain…")
+        try:
+            total = 0
+            summaries: list[str] = []
+            async with httpx.AsyncClient() as client:
+                for i, panel in enumerate(sess.panels):
+                    fb = sess.firebase_at(i)
+                    changed = await fb.clean_tags(client, explicit)
+                    total += len(changed)
+                    summaries.append(f"{i + 1}) {panel.label}: **{len(changed)}**")
+            text = (
+                f"**Clean ALL tags** — {len(sess.panels)} Firebase\n"
+                f"Total devices: **{total}**\n"
+                "Real SMS · real battery · real device id · no @ tag\n\n"
+                + "\n".join(summaries)
+            )
+            await q.edit_message_text(
+                text, parse_mode="Markdown", reply_markup=_panel_select_menu(sess.panels)
+            )
+        except Exception as e:
+            log.exception("tagsall")
+            await q.edit_message_text(
+                f"Error: {e}", reply_markup=_panel_select_menu(sess.panels)
+            )
+        return
+
     parts = data.split(":")
     if len(parts) != 3:
         return
     _, action, idx_s = parts
     idx = int(idx_s)
     fb = sess.firebase_at(idx)
-    explicit = sess.config.device_ids
     panel = sess.panels[idx]
 
     await q.edit_message_text("Processing…")
@@ -280,8 +316,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             elif action == "tags":
                 changed = await fb.clean_tags(client, explicit)
                 text = (
-                    f"**Clean @ tags** — {panel.label}\n"
-                    f"Tags hata kar clean mode ({len(changed)}):\n"
+                    f"**Clean ALL tags** — {panel.label}\n"
+                    f"Har device: real SMS, real battery, real id, tags removed ({len(changed)}):\n"
                     + "\n".join(f"• `{d}`" for d in changed[:45])
                 )
                 if len(changed) > 45:

@@ -14,27 +14,31 @@ cp .env.example .env
 python bot.py
 ```
 
-## Txt file format (bot ko bhejo)
+## Use (Telegram)
+
+1. `/set`
+2. `.txt` upload — **har line = ek Firebase URL** (invalid skip, valid count)
+3. Numbered list se Firebase choose (screenshot jaisa select)
+4. **Clean device** | **Clean @ tags** | **Online / Offline**
+
+## Txt file format
 
 ```text
-https://your-project-default-rtdb.firebaseio.com
-AUTH=KEY-xxxx
+https://panel1-default-rtdb.firebaseio.com
+https://panel2-default-rtdb.firebaseio.com|KEY-optional-per-line
+AUTH=KEY-global-for-next-lines
 DEVICES_PATH=devices
-num-917439857849
 ```
 
-- Pehli line: Firebase base URL (zaroori).
-- `AUTH=`: optional `?auth=` for locked DB.
-- `DEVICES_PATH=`: default `devices` — har device `{base}/{path}/{device_id}`.
-- Baaki lines: optional device IDs. Khali = saari keys us path se.
+Optional device ID lines (limit actions to those IDs only).
 
-## Buttons
+## Actions
 
-| Action | Firebase patch |
-|--------|----------------|
-| **Clean device** | Listed IDs force clean; bina list = URL par sirf jahan `dummy`/`mode=dummy` → `mode=clean`, real battery/SMS, `power=on` |
-| **Dummy device** | Sab targets → `mode=dummy`, dummy battery/SMS, `power=off` |
-| **Online / Offline** | `last_seen` / `ts` / `online` se status (default 120s threshold) |
+| Action | Kaam |
+|--------|------|
+| **Clean device** | Dummy → clean, real battery/SMS, power on |
+| **Clean @ tags** | Saari devices par tag fields null + clean mode |
+| **Online / Offline** | Live online + power ON/OFF column |
 
 APK/module ko in fields ko padhna hoga: `mode`, `battery_source`, `sms_source`, `power`, `last_seen`.
 
