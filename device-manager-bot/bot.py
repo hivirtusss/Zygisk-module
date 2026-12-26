@@ -22,7 +22,9 @@ from telegram.ext import (
 )
 
 from firebase_client import FirebaseDevices
+from job_runner import spawn_heavy_job
 from txt_parser import UploadConfig, parse_txt
+from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
 
@@ -174,7 +176,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "`/db` — kitni Firebase loaded\n"
         "`/on` — 🟢 Online / ⚫ Offline scan\n"
         "`/clean` — tags + dummy fix (sab loaded FB)\n"
-        "`/set` — optional txt load",
+        "`/set` — optional txt load\n\n"
+        f"👷 **{MAX_PARALLEL_CHATS} users** ek saath · **{PANEL_CONCURRENCY}** DB parallel",
         parse_mode="Markdown",
     )
 
@@ -218,9 +221,12 @@ async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     msg = await update.message.reply_text(
         f"🧹 Clean start — **{len(sess.panels)}** Firebase…"
     )
-    context.application.create_task(
-        _run_full_clean(context, update.effective_chat.id, msg, sess)
-    )
+    chat_id = update.effective_chat.id
+
+    async def run(client):
+        await _run_full_clean(context, chat_id, msg, sess, client)
+
+    spawn_heavy_job(context, chat_id, msg, run)
 
 
 async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -236,29 +242,39 @@ async def _run_full_clean(
     chat_id: int,
     status_msg,
     sess: Session,
+    client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
     total_tags = total_dummy = 0
     explicit = sess.config.device_ids
+    pool: WorkerPool = context.application.bot_data["pool"]
+    n = len(sess.panels)
+    batch = max(10, min(PANEL_CONCURRENCY, 60))
+    async def one_panel(i: int) -> tuple[int, int]:
+        async with pool.panel_sem:
+            fb = sess.firebase_at(i)
+            t = await fb.clean_tags(client, explicit)
+            d = await fb.clean_dummy_devices(client, explicit)
+            return len(t), len(d)
+
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            for i, panel in enumerate(sess.panels):
-                if i and i % 50 == 0:
-                    try:
-                        await status_msg.edit_text(
-                            f"🧹 DBs {i}/{len(sess.panels)}…"
-                        )
-                    except Exception:
-                        pass
-                fb = sess.firebase_at(i)
-                t = await fb.clean_tags(client, explicit)
-                d = await fb.clean_dummy_devices(client, explicit)
-                total_tags += len(t)
-                total_dummy += len(d)
+        for start in range(0, n, batch):
+            end = min(start + batch, n)
+            results = await asyncio.gather(
+                *[one_panel(i) for i in range(start, end)], return_exceptions=True
+            )
+            for r in results:
+                if isinstance(r, tuple):
+                    total_tags += r[0]
+                    total_dummy += r[1]
+            try:
+                await status_msg.edit_text(f"🧹 DBs **{end}/{n}** …")
+            except Exception:
+                pass
         elapsed = int(time.time() - t0)
         body = (
             f"✅ **Done!** clean tags + dummy\n\n"
-            f"📂 DBs: **{len(sess.panels)}/{len(sess.panels)}**\n"
+            f"📂 DBs: **{n}/{n}**\n"
             f"🧹 Tags: **{total_tags}** · Dummy→real: **{total_dummy}**\n"
             f"⏱️ {elapsed}s · real SMS · real battery · real id"
         )
@@ -275,56 +291,72 @@ async def _run_scan(
     sess: Session,
     mode: str,
     auto_clean: bool,
+    client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
     dbs_done = 0
     dev_total = online = offline = 0
-    sem = asyncio.Semaphore(20)
+    pool: WorkerPool = context.application.bot_data["pool"]
+    batch = max(10, min(PANEL_CONCURRENCY, 60))
     filter_label = {"online": "🟢 Online", "offline": "⚫ Offline", "both": "🔄 Both"}.get(
         mode, mode
     )
+    last_edit = 0.0
 
     async def one_db(i: int) -> tuple[int, int, int]:
-        async with sem:
+        async with pool.panel_sem:
             fb = sess.firebase_at(i)
-            async with httpx.AsyncClient(timeout=20.0) as client:
-                try:
-                    rows = await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
-                except Exception:
-                    return 0, 0, 0
-                on = off = 0
-                for _, st, _, pw in rows:
+            try:
+                rows = await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
+            except Exception:
+                return 0, 0, 0
+            on = off = 0
+            for _, st, _, _pw in rows:
+                if mode == "online":
+                    if st == "online":
+                        on += 1
+                elif mode == "offline":
+                    if st != "online":
+                        off += 1
+                else:
                     if st == "online":
                         on += 1
                     else:
                         off += 1
-                    if pw == "OFF":
-                        off += 0
-                return len(rows), on, off
+            if mode == "online":
+                return on, on, 0
+            if mode == "offline":
+                return off, 0, off
+            return len(rows), on, off
 
     try:
         n = len(sess.panels)
-        for batch_start in range(0, n, 20):
-            batch_end = min(batch_start + 20, n)
+        for batch_start in range(0, n, batch):
+            batch_end = min(batch_start + batch, n)
             results = await asyncio.gather(
-                *[one_db(j) for j in range(batch_start, batch_end)]
+                *[one_db(j) for j in range(batch_start, batch_end)], return_exceptions=True
             )
-            for total, on, off in results:
+            for r in results:
                 dbs_done += 1
-                dev_total += total
-                online += on
-                offline += off
-            try:
-                await status_msg.edit_text(
-                    f"⏳ DBs **{dbs_done}/{n}**\n"
-                    f"Devices: {dev_total} · 🟢 {online} · ⚫ {offline}"
-                )
-            except Exception:
-                pass
+                if isinstance(r, tuple):
+                    total, on, off = r
+                    dev_total += total
+                    online += on
+                    offline += off
+            now = time.time()
+            if now - last_edit >= 1.0 or batch_end == n:
+                last_edit = now
+                try:
+                    await status_msg.edit_text(
+                        f"⏳ DBs **{dbs_done}/{n}**\n"
+                        f"Devices: {dev_total} · 🟢 {online} · ⚫ {offline}"
+                    )
+                except Exception:
+                    pass
 
         if auto_clean:
             await status_msg.edit_text("🧹 Scan done — auto clean tags + dummy…")
-            await _run_full_clean(context, chat_id, status_msg, sess)
+            await _run_full_clean(context, chat_id, status_msg, sess, client)
             return
 
         elapsed = int(time.time() - t0)
@@ -452,9 +484,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         mode = parts[1] if len(parts) > 1 else "both"
         auto_clean = len(parts) > 2 and parts[2] == "clean"
         await q.edit_message_text(f"⚡ Scan start ({mode})…")
-        context.application.create_task(
-            _run_scan(context, q.message.chat_id, q.message, sess, mode, auto_clean)
-        )
+        cid = q.message.chat_id
+
+        async def run(client):
+            await _run_scan(context, cid, q.message, sess, mode, auto_clean, client)
+
+        spawn_heavy_job(context, cid, q.message, run)
         return
 
     if not sess:
@@ -478,9 +513,12 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if data == "act:tagsall":
         await q.edit_message_text("🧹 Sab Firebase clean…")
-        context.application.create_task(
-            _run_full_clean(context, q.message.chat_id, q.message, sess)
-        )
+        cid = q.message.chat_id
+
+        async def run(client):
+            await _run_full_clean(context, cid, q.message, sess, client)
+
+        spawn_heavy_job(context, cid, q.message, run)
         return
 
     if not data.startswith("act:"):
@@ -521,6 +559,23 @@ async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     log.exception("handler error: %s", context.error)
 
 
+async def _post_init(app: Application) -> None:
+    pool = WorkerPool()
+    await pool.start()
+    app.bot_data["pool"] = pool
+    log.info(
+        "Workers: max_parallel_chats=%s panel_concurrency=%s",
+        MAX_PARALLEL_CHATS,
+        PANEL_CONCURRENCY,
+    )
+
+
+async def _post_shutdown(app: Application) -> None:
+    pool: WorkerPool | None = app.bot_data.get("pool")
+    if pool:
+        await pool.stop()
+
+
 def main() -> None:
     if not TOKEN:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env")
@@ -531,6 +586,9 @@ def main() -> None:
         .read_timeout(60)
         .write_timeout(60)
         .get_updates_read_timeout(90)
+        .concurrent_updates(True)
+        .post_init(_post_init)
+        .post_shutdown(_post_shutdown)
         .build()
     )
     app.add_error_handler(on_error)
