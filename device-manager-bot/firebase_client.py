@@ -9,7 +9,10 @@ from urllib.parse import quote
 
 import httpx
 
+from sms_clean import deep_sms_on_device
+
 DEVICE_PATCH_CONCURRENCY = int(os.getenv("DEVICE_PATCH_CONCURRENCY", "32"))
+DEEP_SMS_CLEAN = os.getenv("DEEP_SMS_CLEAN", "1").lower() not in ("0", "false", "no")
 
 # Metadata only — never overwrite power/online/last_seen or SMS backup trees.
 CLEAN_META: dict[str, Any] = {
@@ -292,28 +295,41 @@ class FirebaseDevices:
         did: str,
         row: dict[str, Any],
         sem: asyncio.Semaphore,
-    ) -> str | None:
+        deep_sms: bool,
+    ) -> tuple[str | None, int, int]:
         async with sem:
-            payload = build_full_clean_patch(did, row)
+            spam_del = vault_rest = 0
+            sms_patch: dict[str, Any] | None = None
+            if deep_sms and DEEP_SMS_CLEAN:
+                sms_patch, spam_del, vault_rest = deep_sms_on_device(row)
+            needs_meta = device_needs_clean(did, row)
+            if not needs_meta and not sms_patch and not did.startswith("@"):
+                return None, 0, 0
+            payload: dict[str, Any] = (
+                build_full_clean_patch(did, row) if needs_meta or did.startswith("@") else {}
+            )
+            if sms_patch:
+                payload.update(sms_patch)
             new_id = real_device_id(did, row)
             merged = {**row, **payload}
             try:
                 if did.startswith("@") and new_id and new_id != did:
                     await self.put_device(client, new_id, merged)
                     await self.delete_device(client, did)
-                    return f"{did} → {new_id}"
+                    return f"{did} → {new_id}", spam_del, vault_rest
                 await self.patch_device(client, did, payload)
-                return did
+                return did, spam_del, vault_rest
             except httpx.HTTPError:
-                return None
+                return None, spam_del, vault_rest
 
     async def clean_tags(
         self,
         client: httpx.AsyncClient,
         explicit_ids: list[str],
         preload: dict[str, dict[str, Any]] | None = None,
-    ) -> list[str]:
-        """Fix tagged/dummy/hidden-SMS devices only (parallel patches)."""
+        deep_sms: bool = True,
+    ) -> tuple[list[str], int, int]:
+        """Tag/dummy fix + optional deep SMS (spam out, vault merge)."""
         targets = (
             preload
             if preload is not None
@@ -324,32 +340,32 @@ class FirebaseDevices:
                 if did not in targets:
                     targets[did] = {}
         if not targets:
-            return []
-        work = {
-            did: row
-            for did, row in targets.items()
-            if device_needs_clean(did, row)
-        }
-        if not work:
-            return []
+            return [], 0, 0
         sem = asyncio.Semaphore(DEVICE_PATCH_CONCURRENCY)
         results = await asyncio.gather(
             *[
-                self._clean_one_device(client, did, row, sem)
-                for did, row in work.items()
+                self._clean_one_device(client, did, row, sem, deep_sms)
+                for did, row in targets.items()
             ],
             return_exceptions=True,
         )
         changed: list[str] = []
+        spam_total = vault_total = 0
         for r in results:
-            if isinstance(r, str):
-                changed.append(r)
-        return changed
+            if isinstance(r, tuple) and len(r) == 3:
+                cid, sd, vr = r
+                spam_total += sd
+                vault_total += vr
+                if isinstance(cid, str):
+                    changed.append(cid)
+        return changed, spam_total, vault_total
 
     async def full_panel_clean(
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> tuple[int, int]:
         """One fetch + fix only tagged/dummy/hidden-SMS devices. (total, fixed)."""
         targets = await self.resolve_targets(client, explicit_ids)
-        changed = await self.clean_tags(client, explicit_ids, preload=targets)
-        return len(targets), len(changed)
+        changed, spam_del, vault_rest = await self.clean_tags(
+            client, explicit_ids, preload=targets, deep_sms=True
+        )
+        return len(targets), len(changed), spam_del, vault_rest

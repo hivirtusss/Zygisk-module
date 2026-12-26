@@ -45,7 +45,7 @@ ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
 MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
 VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", "0").lower() not in ("0", "false", "no")
-PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "28"))
+PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "45"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -185,8 +185,8 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "**Panel Bot**\n\n"
         "📂 `.txt` + `addtxt` — valid Firebase add (dead skip)\n"
-        "`/db` · `/on` 🟢⚫ · `/clean` tag/dummy/SMS fix\n\n"
-        "_Online/offline same rehega · purana SMS backup safe_",
+        "`/db` · `/on` 🟢⚫ · `/clean` full (tag + vault SMS)\n\n"
+        "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
         parse_mode="Markdown",
     )
 
@@ -254,27 +254,27 @@ async def _run_full_clean(
     client: httpx.AsyncClient,
 ) -> None:
     t0 = time.time()
-    devices_fixed = failed = skipped_timeout = 0
+    devices_fixed = failed = skipped_timeout = spam_deleted = vault_restored = 0
     explicit = sess.config.device_ids
     pool: WorkerPool = context.application.bot_data["pool"]
     n = len(sess.panels)
     done = 0
     state_lock = asyncio.Lock()
 
-    async def _panel_clean(fb: FirebaseDevices) -> tuple[int, int]:
+    async def _panel_clean(fb: FirebaseDevices) -> tuple[int, int, int, int]:
         return await fb.full_panel_clean(client, explicit)
 
     async def _clean_fb(fb: FirebaseDevices) -> tuple[int, int]:
         return await asyncio.wait_for(_panel_clean(fb), timeout=PANEL_JOB_TIMEOUT)
 
     async def one_panel(i: int) -> None:
-        nonlocal done, devices_fixed, failed, skipped_timeout
+        nonlocal done, devices_fixed, failed, skipped_timeout, spam_deleted, vault_restored
         async with pool.panel_sem:
             fb = sess.firebase_at(i)
             ok = False
-            patch_n = 0
+            patch_n = sd = vr = 0
             try:
-                _total, patch_n = await _clean_fb(fb)
+                _total, patch_n, sd, vr = await _clean_fb(fb)
                 ok = True
             except asyncio.TimeoutError:
                 skipped_timeout += 1
@@ -286,7 +286,7 @@ async def _run_full_clean(
                         fb.base_url, None, fb.devices_path, fb.timeout
                     )
                     try:
-                        _total, patch_n = await _clean_fb(fb_open)
+                        _total, patch_n, sd, vr = await _clean_fb(fb_open)
                         ok = True
                     except asyncio.TimeoutError:
                         skipped_timeout += 1
@@ -300,6 +300,8 @@ async def _run_full_clean(
             done += 1
             if ok:
                 devices_fixed += patch_n
+                spam_deleted += sd
+                vault_restored += vr
             else:
                 failed += 1
 
@@ -339,7 +341,9 @@ async def _run_full_clean(
             f"📂 DB **{n - failed}/{n}**"
             + (f" · {tail}" if tail else "")
             + f"\n🔧 Devices fix: **{devices_fixed}**\n"
-            f"📱 Online/offline · SMS backup **same**\n"
+            f"🗑️ Spam/tag SMS del: **{spam_deleted}**\n"
+            f"↩️ Vault SMS restore: **{vault_restored}**\n"
+            f"📱 Online/offline **same**\n"
             f"⏱️ {elapsed}s"
         )
         await status_msg.edit_text(body, parse_mode="Markdown")
@@ -668,8 +672,11 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 changed = await fb.clean_dummy_devices(client, explicit)
                 text = f"**Clean** — {panel.label}: **{len(changed)}** devices"
             elif action == "tags":
-                changed = await fb.clean_tags(client, explicit)
-                text = f"**Tags clean** — {panel.label}: **{len(changed)}**"
+                changed, sd, vr = await fb.clean_tags(client, explicit)
+                text = (
+                    f"**Clean** — {panel.label}\n"
+                    f"dev: **{len(changed)}** · spam del: **{sd}** · vault: **{vr}**"
+                )
             elif action == "status":
                 rows = await fb.status_report(client, explicit, ONLINE_THRESHOLD)
                 on = sum(1 for _, st, _, _ in rows if st == "online")
