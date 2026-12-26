@@ -127,18 +127,14 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
     await update.message.reply_text(
-        "Panel manager bot\n\n"
-        "1) `/set` likho\n"
-        "2) `.txt` bhejo — har line par ek Firebase URL (valid hone chahiye)\n"
-        "3) List se apna Firebase number choose karo\n"
-        "4) Clean device / Clean @ tags / Online–Offline\n\n"
-        "Txt example:\n"
-        "```\n"
-        "https://project1-default-rtdb.firebaseio.com\n"
-        "https://project2-default-rtdb.firebaseio.com|KEY-optional\n"
-        "AUTH=KEY-global\n"
-        "DEVICES_PATH=devices\n"
-        "```",
+        "**Firebase Panel Manager**\n\n"
+        "`/set`  →  panel list load karo\n"
+        "`.txt`  →  har line ek Firebase URL\n\n"
+        "**Actions**\n"
+        "• Clean device — real battery & SMS\n"
+        "• Clean ALL tags — @ tags hatao, real device id\n"
+        "• Online / Offline — live status\n"
+        "• Sab Firebase — ek tap par saare panels",
         parse_mode="Markdown",
     )
 
