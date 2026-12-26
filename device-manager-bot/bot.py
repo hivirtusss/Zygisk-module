@@ -225,7 +225,7 @@ def _persist_panels(
     )
 
 
-def _chat_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
+def _context_chat_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     chat = getattr(context, "effective_chat", None)
     if chat is not None:
         return chat.id
@@ -235,8 +235,18 @@ def _chat_id(context: ContextTypes.DEFAULT_TYPE) -> int | None:
     return None
 
 
-def _get_session(context: ContextTypes.DEFAULT_TYPE) -> Session | None:
-    chat_id = _chat_id(context)
+def _session_chat_id(
+    update: Update | None, context: ContextTypes.DEFAULT_TYPE
+) -> int | None:
+    if update and update.effective_chat:
+        return update.effective_chat.id
+    return _context_chat_id(context)
+
+
+def _get_session(
+    context: ContextTypes.DEFAULT_TYPE, update: Update | None = None
+) -> Session | None:
+    chat_id = _session_chat_id(update, context)
     panels: list[StoredPanel] = []
     if chat_id is not None:
         panels = _hydrate_panels_from_disk(context, chat_id)
@@ -397,7 +407,7 @@ async def cmd_db(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
-    sess = _get_session(context)
+    sess = _get_session(context, update)
     if not sess:
         await update.message.reply_text(
             "Pehle **`.txt` file** bhejo (clip → file).\n"
@@ -415,7 +425,7 @@ async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
-    sess = _get_session(context)
+    sess = _get_session(context, update)
     if not sess:
         await update.message.reply_text("Pehle Firebase load karo (txt / addtxt).")
         return
@@ -596,7 +606,7 @@ async def _run_bank_search(
 async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
-    sess = _get_session(context)
+    sess = _get_session(context, update)
     if not sess:
         await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase list).")
         return
@@ -879,7 +889,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     await q.answer()
     data = q.data
-    sess = _get_session(context)
+    sess = _get_session(context, update)
 
     if data == "nav:noop":
         return
@@ -1011,6 +1021,18 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     log.exception("handler error: %s", context.error)
+    try:
+        if isinstance(update, Update):
+            chat = update.effective_chat
+            if chat:
+                await context.bot.send_message(
+                    chat.id,
+                    "⚠️ Command fail ho gayi — **dubara** `/on` ya `/clean`.\n"
+                    "Stuck ho to `/cancel`.",
+                    parse_mode="Markdown",
+                )
+    except Exception:
+        pass
 
 
 async def _post_init(app: Application) -> None:
