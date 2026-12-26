@@ -58,12 +58,13 @@ VALIDATE_ON_ADD = os.getenv("VALIDATE_ON_ADD", _validate_default).lower() not in
     "false",
     "no",
 )
-PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "32"))
+PANEL_JOB_TIMEOUT = float(os.getenv("PANEL_JOB_TIMEOUT_SEC", "18"))
+FIREBASE_FETCH_TIMEOUT = float(os.getenv("FIREBASE_FETCH_TIMEOUT_SEC", "12"))
 SCAN_PANEL_TIMEOUT = float(os.getenv("SCAN_PANEL_TIMEOUT_SEC", "22"))
 SCAN_BANK_RESTORE = os.getenv("SCAN_BANK_RESTORE", "1").lower() not in ("0", "false", "no")
 HEAVY_PANEL_WARN = int(os.getenv("HEAVY_PANEL_WARN", "6000"))
 CLEAN_SKIP_DEAD_ABOVE = int(os.getenv("CLEAN_SKIP_DEAD_ABOVE", "8000"))
-CLEAN_GATHER_BATCH = int(os.getenv("CLEAN_GATHER_BATCH", "500"))
+CLEAN_GATHER_BATCH = int(os.getenv("CLEAN_GATHER_BATCH", "100"))
 
 ALL_PANELS_KEY = "all_panels"
 GLOBAL_CFG_KEY = "global_cfg"
@@ -195,7 +196,7 @@ class Session:
     def firebase_at(self, index: int) -> FirebaseDevices:
         p = self.panels[index]
         path = self.config.devices_path or DEFAULT_DEVICES_PATH
-        return FirebaseDevices(p.url, p.auth, path)
+        return FirebaseDevices(p.url, p.auth, path, timeout=FIREBASE_FETCH_TIMEOUT)
 
 
 def _hydrate_panels_from_disk(
@@ -669,68 +670,93 @@ async def _run_full_clean(
     async def one_panel(i: int) -> None:
         nonlocal done, devices_fixed, failed, skipped_timeout, skipped_dead, spam_deleted, vault_restored
         p = sess.panels[i]
-        async with pool.panel_sem:
-            if check_dead:
-                try:
-                    alive = await asyncio.wait_for(
-                        panel_is_reachable(
-                            client,
-                            FirebasePanel(url=p.url, auth=p.auth),
-                            devices_path,
-                        ),
-                        timeout=6.0,
-                    )
-                except asyncio.TimeoutError:
-                    alive = True
-                if not alive:
-                    async with state_lock:
-                        done += 1
-                        skipped_dead += 1
-                    return
-            fb = sess.firebase_at(i)
-            ok = False
-            patch_n = sd = vr = 0
-            try:
-                _total, patch_n, sd, vr = await _clean_fb(fb)
-                ok = True
-            except asyncio.TimeoutError:
-                skipped_timeout += 1
-                log.warning("clean timeout %s", fb.base_url)
-            except httpx.HTTPStatusError as e:
-                code = e.response.status_code
-                if fb.auth and code in (401, 403, 423):
-                    fb_open = FirebaseDevices(
-                        fb.base_url, None, fb.devices_path, fb.timeout
-                    )
+        ok = False
+        patch_n = sd = vr = 0
+        is_dead = False
+        try:
+            async with pool.panel_sem:
+                if check_dead:
                     try:
-                        _total, patch_n, sd, vr = await _clean_fb(fb_open)
-                        ok = True
+                        alive = await asyncio.wait_for(
+                            panel_is_reachable(
+                                client,
+                                FirebasePanel(url=p.url, auth=p.auth),
+                                devices_path,
+                            ),
+                            timeout=5.0,
+                        )
                     except asyncio.TimeoutError:
-                        skipped_timeout += 1
-                    except Exception as e2:
-                        log.warning("clean failed %s: %s", fb.base_url, e2)
-                else:
+                        alive = True
+                    if not alive:
+                        skipped_dead += 1
+                        is_dead = True
+                        return
+                fb = sess.firebase_at(i)
+                try:
+                    _total, patch_n, sd, vr = await _clean_fb(fb)
+                    ok = True
+                except asyncio.TimeoutError:
+                    skipped_timeout += 1
+                    log.warning("clean timeout %s", fb.base_url)
+                except httpx.HTTPStatusError as e:
+                    code = e.response.status_code
+                    if fb.auth and code in (401, 403, 423):
+                        fb_open = FirebaseDevices(
+                            fb.base_url,
+                            None,
+                            fb.devices_path,
+                            FIREBASE_FETCH_TIMEOUT,
+                        )
+                        try:
+                            _total, patch_n, sd, vr = await _clean_fb(fb_open)
+                            ok = True
+                        except asyncio.TimeoutError:
+                            skipped_timeout += 1
+                        except Exception as e2:
+                            log.warning("clean failed %s: %s", fb.base_url, e2)
+                    else:
+                        log.warning("clean failed %s: %s", fb.base_url, e)
+                except Exception as e:
                     log.warning("clean failed %s: %s", fb.base_url, e)
-            except Exception as e:
-                log.warning("clean failed %s: %s", fb.base_url, e)
-        async with state_lock:
-            done += 1
-            if ok:
-                devices_fixed += patch_n
-                spam_deleted += sd
-                vault_restored += vr
-            else:
-                failed += 1
+        finally:
+            async with state_lock:
+                done += 1
+                if ok:
+                    devices_fixed += patch_n
+                    spam_deleted += sd
+                    vault_restored += vr
+                elif not is_dead:
+                    failed += 1
 
     async def progress_tick() -> None:
+        last_d = -1
+        stall_ticks = 0
         while done < n:
             try:
                 async with state_lock:
-                    d, fix, dead = done, devices_fixed, skipped_dead
+                    d, fix, dead, slow = (
+                        done,
+                        devices_fixed,
+                        skipped_dead,
+                        skipped_timeout,
+                    )
+                if d == last_d:
+                    stall_ticks += 1
+                else:
+                    stall_ticks = 0
+                    last_d = d
+                note = (
+                    "\n_slow Firebase — max "
+                    f"{int(PANEL_JOB_TIMEOUT)}s per DB, phir skip_"
+                    if stall_ticks >= 15
+                    else ""
+                )
                 await status_msg.edit_text(
-                    f"🧹 **{d}/{n}** DB · 👷 **{PANEL_CONCURRENCY}** workers\n"
-                    f"🔧 fix: **{fix}**"
-                    + (f" · ⏭ dead: **{dead}**" if dead else "")
+                    f"🧹 **{d}/{n}** DB · 👷 **{PANEL_CONCURRENCY}**\n"
+                    f"🔧 fix: **{fix}** · skip: **{slow}**"
+                    + (f" · dead: **{dead}**" if dead else "")
+                    + note,
+                    parse_mode="Markdown",
                 )
             except Exception:
                 pass

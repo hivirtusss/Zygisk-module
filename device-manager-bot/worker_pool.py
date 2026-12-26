@@ -8,7 +8,7 @@ from typing import AsyncIterator
 
 import httpx
 
-PANEL_CONCURRENCY = int(os.getenv("WORKER_PANEL_CONCURRENCY", "500"))
+PANEL_CONCURRENCY = int(os.getenv("WORKER_PANEL_CONCURRENCY", "150"))
 MAX_PARALLEL_CHATS = int(os.getenv("MAX_PARALLEL_CHATS", "10"))
 HTTP_TIMEOUT = float(os.getenv("HTTP_TIMEOUT_SEC", "18"))
 HTTP_MAX_CONNECTIONS = int(os.getenv("HTTP_MAX_CONNECTIONS", "1000"))

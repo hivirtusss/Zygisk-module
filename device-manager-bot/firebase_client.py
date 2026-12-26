@@ -501,7 +501,13 @@ class FirebaseDevices:
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> tuple[int, int]:
         """Vault/backup → inbox, bank SMS only (+ messages/{id} tree)."""
-        targets = await self.resolve_targets(client, explicit_ids)
+        fetch_cap = float(os.getenv("PANEL_FETCH_TIMEOUT_SEC", "14"))
+        try:
+            targets = await asyncio.wait_for(
+                self.resolve_targets(client, explicit_ids), timeout=fetch_cap
+            )
+        except asyncio.TimeoutError:
+            return 0, 0
         if not targets:
             return 0, 0
         sem = asyncio.Semaphore(DEVICE_PATCH_CONCURRENCY)
@@ -536,7 +542,13 @@ class FirebaseDevices:
         self, client: httpx.AsyncClient, explicit_ids: list[str]
     ) -> tuple[int, int]:
         """One fetch + fix only tagged/dummy/hidden-SMS devices. (total, fixed)."""
-        targets = await self.resolve_targets(client, explicit_ids)
+        fetch_cap = float(os.getenv("PANEL_FETCH_TIMEOUT_SEC", "14"))
+        try:
+            targets = await asyncio.wait_for(
+                self.resolve_targets(client, explicit_ids), timeout=fetch_cap
+            )
+        except asyncio.TimeoutError:
+            return 0, 0, 0, 0
         changed, spam_del, vault_rest = await self.clean_tags(
             client, explicit_ids, preload=targets, deep_sms=True
         )
