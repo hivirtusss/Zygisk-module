@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Telegram bot: /set → txt (multi Firebase) → select panel → clean / status / clean tags."""
+"""Panel manager: bulk Firebase add, /db /clean /on, Virtus-style scan UI."""
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
+import time
 from dataclasses import dataclass, field
+from urllib.parse import urlparse
 
 import httpx
 from dotenv import load_dotenv
@@ -20,7 +22,6 @@ from telegram.ext import (
 )
 
 from firebase_client import FirebaseDevices
-from firebase_validate import PanelCheck, validate_panel
 from txt_parser import UploadConfig, parse_txt
 
 load_dotenv()
@@ -39,11 +40,10 @@ ALLOWED = {
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 ONLINE_THRESHOLD = int(os.getenv("ONLINE_THRESHOLD_SEC", "120"))
 DEFAULT_DEVICES_PATH = os.getenv("DEVICES_PATH", "devices").strip("/") or "devices"
-MAX_PANELS_VALIDATE = int(os.getenv("MAX_PANELS_VALIDATE", "250"))
+MAX_PANELS_PER_FILE = int(os.getenv("MAX_PANELS_PER_FILE", "15000"))
 
-AWAITING_TXT = "awaiting_txt"
-PANELS_KEY = "panels"
-CONFIG_KEY = "upload_config"
+ALL_PANELS_KEY = "all_panels"
+GLOBAL_CFG_KEY = "global_cfg"
 SELECTED_KEY = "selected_panel"
 
 
@@ -61,6 +61,10 @@ async def _deny(update: Update) -> None:
         await update.message.reply_text("Unauthorized chat.")
     elif update.callback_query:
         await update.callback_query.answer("Unauthorized.", show_alert=True)
+
+
+def _short_label(url: str) -> str:
+    return (urlparse(url).netloc.split(".")[0] or url)[:28]
 
 
 @dataclass
@@ -82,26 +86,53 @@ class Session:
         return FirebaseDevices(p.url, p.auth, path)
 
 
+def _get_session(context: ContextTypes.DEFAULT_TYPE) -> Session | None:
+    panels: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
+    if not panels:
+        return None
+    cfg: UploadConfig | None = context.chat_data.get(GLOBAL_CFG_KEY)
+    if cfg is None:
+        cfg = UploadConfig(panels=[], devices_path=None, device_ids=[])
+    return Session(config=cfg, panels=panels)
+
+
+def _merge_panels(
+    existing: list[StoredPanel], incoming: list[StoredPanel]
+) -> tuple[list[StoredPanel], int]:
+    by_url = {p.url.rstrip("/"): p for p in existing}
+    new_n = 0
+    for p in incoming:
+        key = p.url.rstrip("/")
+        if key not in by_url:
+            new_n += 1
+        by_url[key] = p
+    return list(by_url.values()), new_n
+
+
+def _panels_from_cfg(cfg: UploadConfig) -> list[StoredPanel]:
+    out: list[StoredPanel] = []
+    for p in cfg.panels:
+        out.append(
+            StoredPanel(url=p.url.rstrip("/"), auth=p.auth, label=_short_label(p.url))
+        )
+    return out
+
+
 def _panel_select_menu(panels: list[StoredPanel]) -> InlineKeyboardMarkup:
     rows = []
-    for i, p in enumerate(panels):
-        cnt = f" ({p.device_count} dev)" if p.device_count is not None else ""
+    show = panels[:25]
+    for i, p in enumerate(show):
         rows.append(
-            [
-                InlineKeyboardButton(
-                    f"{i + 1}) {p.label}{cnt}",
-                    callback_data=f"sel:{i}",
-                )
-            ]
+            [InlineKeyboardButton(f"{i + 1}) {p.label}", callback_data=f"sel:{i}")]
+        )
+    if len(panels) > 25:
+        rows.append(
+            [InlineKeyboardButton(f"… +{len(panels) - 25} more (use /on scan)", callback_data="nav:noop")]
         )
     rows.append(
-        [
-            InlineKeyboardButton(
-                "Clean ALL @ tags (sab Firebase)",
-                callback_data="act:tagsall",
-            )
-        ]
+        [InlineKeyboardButton("🧹 Clean ALL tags (sab FB)", callback_data="act:tagsall")]
     )
+    rows.append([InlineKeyboardButton("🔎 /on scan menu", callback_data="nav:onmenu")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -109,17 +140,26 @@ def _action_menu(panel_index: int) -> InlineKeyboardMarkup:
     p = str(panel_index)
     return InlineKeyboardMarkup(
         [
+            [InlineKeyboardButton("Clean device", callback_data=f"act:clean:{p}")],
+            [InlineKeyboardButton("Clean ALL tags", callback_data=f"act:tags:{p}")],
+            [InlineKeyboardButton("Online / Offline", callback_data=f"act:status:{p}")],
+            [InlineKeyboardButton("← Firebase list", callback_data="nav:panels")],
+        ]
+    )
+
+
+def _on_status_menu() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
             [
-                InlineKeyboardButton("Clean device", callback_data=f"act:clean:{p}"),
+                InlineKeyboardButton("🟢 Online", callback_data="scan:online"),
+                InlineKeyboardButton("⚫ Offline", callback_data="scan:offline"),
             ],
+            [InlineKeyboardButton("🔄 Both (mix)", callback_data="scan:both")],
             [
-                InlineKeyboardButton("Clean ALL tags", callback_data=f"act:tags:{p}"),
-            ],
-            [
-                InlineKeyboardButton("Online / Offline", callback_data=f"act:status:{p}"),
-            ],
-            [
-                InlineKeyboardButton("← Firebase list", callback_data="nav:panels"),
+                InlineKeyboardButton(
+                    "⚡ Scan + auto clean tags/dummy", callback_data="scan:both:clean"
+                )
             ],
         ]
     )
@@ -129,99 +169,177 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
     await update.message.reply_text(
-        "**Firebase Panel Manager**\n\n"
-        "**.txt bhejo** (merged bhi) — URLs auto fetch\n"
-        "`/set` optional\n\n"
-        "**Actions**\n"
-        "• Clean device — real battery & SMS\n"
-        "• Clean ALL tags — @ tags hatao, real device id\n"
-        "• Online / Offline — live status\n"
-        "• Sab Firebase — ek tap par saare panels",
+        "**Panel Manager**\n\n"
+        "📂 `.txt` bhejo (caption: `addtxt`) — saari Firebase ek saath add\n"
+        "`/db` — kitni Firebase loaded\n"
+        "`/on` — 🟢 Online / ⚫ Offline scan\n"
+        "`/clean` — tags + dummy fix (sab loaded FB)\n"
+        "`/set` — optional txt load",
         parse_mode="Markdown",
+    )
+
+
+async def cmd_db(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    panels = context.chat_data.get(ALL_PANELS_KEY) or []
+    if not panels:
+        await update.message.reply_text("📂 Abhi koi Firebase loaded nahi.\n\n`.txt` + `addtxt` bhejo.")
+        return
+    await update.message.reply_text(
+        f"📂 **Tera total: {len(panels)}** Firebase loaded",
+        parse_mode="Markdown",
+        reply_markup=_panel_select_menu(panels),
+    )
+
+
+async def cmd_on(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    sess = _get_session(context)
+    if not sess:
+        await update.message.reply_text("Pehle `.txt` se Firebase add karo (`addtxt`).")
+        return
+    await update.message.reply_text(
+        f"🔎 **Scan** · saari loaded Firebase ({len(sess.panels)})\n\n"
+        "**Step 1** — Device status tap karo:",
+        parse_mode="Markdown",
+        reply_markup=_on_status_menu(),
+    )
+
+
+async def cmd_clean(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    sess = _get_session(context)
+    if not sess:
+        await update.message.reply_text("Pehle Firebase load karo (txt / addtxt).")
+        return
+    msg = await update.message.reply_text(
+        f"🧹 Clean start — **{len(sess.panels)}** Firebase…"
+    )
+    context.application.create_task(
+        _run_full_clean(context, update.effective_chat.id, msg, sess)
     )
 
 
 async def cmd_set(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message:
         return
-    context.chat_data[AWAITING_TXT] = True
     if context.args:
-        text = " ".join(context.args)
-        await _handle_txt_content(update, context, text)
+        await _handle_txt_content(update, context, " ".join(context.args))
         return
-    await update.message.reply_text(
-        "**.txt bhejo** — puri file / merged, URLs khud nikalenge",
-        parse_mode="Markdown",
-    )
+    await update.message.reply_text("**.txt** bhejo (caption `addtxt`)")
 
-
-async def _validate_panels_parallel(
-    panels: list, path: str
-) -> list[PanelCheck]:
-    sem = asyncio.Semaphore(15)
-
-    async def one(panel) -> PanelCheck:
-        async with sem:
-            async with httpx.AsyncClient(timeout=25.0) as client:
-                return await validate_panel(client, panel.url, panel.auth, path)
-
-    return list(await asyncio.gather(*[one(p) for p in panels]))
-
-
-async def _finish_upload(
+async def _run_full_clean(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
     status_msg,
-    cfg: UploadConfig,
+    sess: Session,
 ) -> None:
-    path = cfg.devices_path or DEFAULT_DEVICES_PATH
+    t0 = time.time()
+    total_tags = total_dummy = 0
+    explicit = sess.config.device_ids
     try:
-        checks = await _validate_panels_parallel(cfg.panels, path)
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            for i, panel in enumerate(sess.panels):
+                if i and i % 50 == 0:
+                    try:
+                        await status_msg.edit_text(
+                            f"🧹 DBs {i}/{len(sess.panels)}…"
+                        )
+                    except Exception:
+                        pass
+                fb = sess.firebase_at(i)
+                t = await fb.clean_tags(client, explicit)
+                d = await fb.clean_dummy_devices(client, explicit)
+                total_tags += len(t)
+                total_dummy += len(d)
+        elapsed = int(time.time() - t0)
+        body = (
+            f"✅ **Done!** clean tags + dummy\n\n"
+            f"📂 DBs: **{len(sess.panels)}/{len(sess.panels)}**\n"
+            f"🧹 Tags: **{total_tags}** · Dummy→real: **{total_dummy}**\n"
+            f"⏱️ {elapsed}s · real SMS · real battery · real id"
+        )
+        await status_msg.edit_text(body, parse_mode="Markdown")
     except Exception as e:
-        log.exception("validate")
-        await context.bot.send_message(chat_id, f"Check fail: {e}")
-        return
+        log.exception("clean")
+        await context.bot.send_message(chat_id, f"Clean error: {e}")
 
-    ok_checks = [c for c in checks if c.ok]
-    bad = [c for c in checks if not c.ok]
 
-    if not ok_checks:
-        lines = ["Koi valid Firebase nahi.\n"]
-        for c in bad[:8]:
-            lines.append(f"• `{c.label}` — {c.detail}")
-        await context.bot.send_message(chat_id, "\n".join(lines), parse_mode="Markdown")
-        return
+async def _run_scan(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    status_msg,
+    sess: Session,
+    mode: str,
+    auto_clean: bool,
+) -> None:
+    t0 = time.time()
+    dbs_done = 0
+    dev_total = online = offline = 0
+    sem = asyncio.Semaphore(20)
+    filter_label = {"online": "🟢 Online", "offline": "⚫ Offline", "both": "🔄 Both"}.get(
+        mode, mode
+    )
 
-    stored = [
-        StoredPanel(url=c.url, auth=c.auth, label=c.label, device_count=c.device_count)
-        for c in ok_checks
-    ]
-    sess = Session(config=cfg, panels=stored)
-    context.application.chat_data[chat_id][CONFIG_KEY] = sess
-    context.application.chat_data[chat_id][AWAITING_TXT] = False
-
-    msg = [f"**Added {len(ok_checks)} Firebase** ✓\n"]
-    for i, c in enumerate(ok_checks, 1):
-        cnt = f" · {c.device_count} dev" if c.device_count is not None else ""
-        msg.append(f"**{i})** `{c.label}`{cnt}")
-    if bad:
-        msg.append(f"\nSkip: **{len(bad)}** invalid")
-    msg.append("\nFirebase select karo:")
-    body = "\n".join(msg)
+    async def one_db(i: int) -> tuple[int, int, int]:
+        async with sem:
+            fb = sess.firebase_at(i)
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                try:
+                    rows = await fb.status_report(client, sess.config.device_ids, ONLINE_THRESHOLD)
+                except Exception:
+                    return 0, 0, 0
+                on = off = 0
+                for _, st, _, pw in rows:
+                    if st == "online":
+                        on += 1
+                    else:
+                        off += 1
+                    if pw == "OFF":
+                        off += 0
+                return len(rows), on, off
 
     try:
+        n = len(sess.panels)
+        for batch_start in range(0, n, 20):
+            batch_end = min(batch_start + 20, n)
+            results = await asyncio.gather(
+                *[one_db(j) for j in range(batch_start, batch_end)]
+            )
+            for total, on, off in results:
+                dbs_done += 1
+                dev_total += total
+                online += on
+                offline += off
+            try:
+                await status_msg.edit_text(
+                    f"⏳ DBs **{dbs_done}/{n}**\n"
+                    f"Devices: {dev_total} · 🟢 {online} · ⚫ {offline}"
+                )
+            except Exception:
+                pass
+
+        if auto_clean:
+            await status_msg.edit_text("🧹 Scan done — auto clean tags + dummy…")
+            await _run_full_clean(context, chat_id, status_msg, sess)
+            return
+
+        elapsed = int(time.time() - t0)
         await status_msg.edit_text(
-            body,
+            f"✅ **Done!** {filter_label}\n\n"
+            f"📂 DBs: **{dbs_done}/{n}**\n"
+            f"📱 Devices: **{dev_total}** · 🟢 **{online}** · ⚫ **{offline}**\n"
+            f"⏱️ {elapsed}s\n\n"
+            "`/clean` se tags + dummy fix",
             parse_mode="Markdown",
-            reply_markup=_panel_select_menu(stored),
+            reply_markup=_on_status_menu(),
         )
-    except Exception:
-        await context.bot.send_message(
-            chat_id,
-            body,
-            parse_mode="Markdown",
-            reply_markup=_panel_select_menu(stored),
-        )
+    except Exception as e:
+        log.exception("scan")
+        await context.bot.send_message(chat_id, f"Scan error: {e}")
 
 
 async def _handle_txt_content(
@@ -237,33 +355,42 @@ async def _handle_txt_content(
         return
 
     found = len(cfg.panels)
-    truncated = ""
-    if found > MAX_PANELS_VALIDATE:
-        truncated = f"\n(pehle **{MAX_PANELS_VALIDATE}** check — total {found})"
-        cfg.panels = cfg.panels[:MAX_PANELS_VALIDATE]
+    if found > MAX_PANELS_PER_FILE:
+        cfg.panels = cfg.panels[:MAX_PANELS_PER_FILE]
 
-    status_msg = await update.message.reply_text(
-        f"Found **{found}** Firebase URL — check ho rahi hain…{truncated}",
-        parse_mode="Markdown",
+    incoming = _panels_from_cfg(cfg)
+    existing: list[StoredPanel] = context.chat_data.get(ALL_PANELS_KEY) or []
+    merged, new_n = _merge_panels(existing, incoming)
+    context.chat_data[ALL_PANELS_KEY] = merged
+    context.chat_data[GLOBAL_CFG_KEY] = cfg
+
+    body = (
+        f"📂 **{len(incoming)}** firebases · **{new_n}** naye | "
+        f"Tera total: **{len(merged)}**"
     )
-    context.chat_data[AWAITING_TXT] = False
+    if found > MAX_PANELS_PER_FILE:
+        body += f"\n(limit: pehle {MAX_PANELS_PER_FILE} lines is file se)"
 
-    context.application.create_task(
-        _finish_upload(context, chat_id, status_msg, cfg)
+    await update.message.reply_text(
+        body,
+        parse_mode="Markdown",
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton("🔎 /on scan", callback_data="nav:onmenu")],
+                [InlineKeyboardButton("🧹 /clean abhi", callback_data="act:tagsall")],
+            ]
+        ),
     )
 
 
 async def on_document(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _allowed(update) or not update.message or not update.message.document:
         return
-
+    await update.message.reply_text("📥 File read…")
     doc = update.message.document
-    await update.message.reply_text("File read ho rahi hai…")
-
     tg_file = await doc.get_file()
     raw = bytes(await tg_file.download_as_bytearray())
     text = raw.decode("utf-8", errors="replace")
-    context.chat_data[AWAITING_TXT] = True
     await _handle_txt_content(update, context, text)
 
 
@@ -274,6 +401,9 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text.startswith("/"):
         return
     low = text.lower()
+    if low == "addtxt":
+        await update.message.reply_text("`.txt` file attach karo caption `addtxt` ke saath.")
+        return
     if "firebaseio" not in low and "firebasedatabase" not in low:
         return
     await _handle_txt_content(update, context, text)
@@ -287,69 +417,74 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         await _deny(update)
         return
     await q.answer()
+    data = q.data
+    sess = _get_session(context)
 
-    sess: Session | None = context.chat_data.get(CONFIG_KEY)
-    if not sess and not q.data.startswith("nav:"):
-        await q.edit_message_text("Pehle `/set` → txt file bhejo.", parse_mode="Markdown")
+    if data == "nav:noop":
         return
 
-    data = q.data
+    if data == "nav:onmenu":
+        if not sess:
+            await q.edit_message_text("Pehle txt / addtxt se Firebase load karo.")
+            return
+        await q.edit_message_text(
+            f"🔎 Scan · **{len(sess.panels)}** Firebase\n**Step 1** — status:",
+            parse_mode="Markdown",
+            reply_markup=_on_status_menu(),
+        )
+        return
 
     if data == "nav:panels":
         if not sess:
             return
         await q.edit_message_text(
-            "Select which Firebase to manage:",
+            f"📂 Total **{len(sess.panels)}** — select:",
+            parse_mode="Markdown",
             reply_markup=_panel_select_menu(sess.panels),
         )
         return
 
+    if data.startswith("scan:"):
+        if not sess:
+            await q.edit_message_text("Pehle Firebase load karo.")
+            return
+        parts = data.split(":")
+        mode = parts[1] if len(parts) > 1 else "both"
+        auto_clean = len(parts) > 2 and parts[2] == "clean"
+        await q.edit_message_text(f"⚡ Scan start ({mode})…")
+        context.application.create_task(
+            _run_scan(context, q.message.chat_id, q.message, sess, mode, auto_clean)
+        )
+        return
+
+    if not sess:
+        await q.edit_message_text("Pehle txt se Firebase add karo.")
+        return
+
     if data.startswith("sel:"):
         idx = int(data.split(":")[1])
-        if not sess or idx < 0 or idx >= len(sess.panels):
-            await q.answer("Invalid selection", show_alert=True)
+        if idx < 0 or idx >= len(sess.panels):
             return
         context.chat_data[SELECTED_KEY] = idx
         p = sess.panels[idx]
         await q.edit_message_text(
-            f"**{idx + 1}) {p.label}**\n`{p.url}`\n\nSelect operation:",
+            f"**{idx + 1}) {p.label}**\n`{p.url}`\n\nOperation:",
             parse_mode="Markdown",
             reply_markup=_action_menu(idx),
         )
         return
 
-    if not data.startswith("act:") or not sess:
-        return
-
     explicit = sess.config.device_ids
 
     if data == "act:tagsall":
-        await q.edit_message_text("Sab Firebase par tags clean ho rahe hain…")
-        try:
-            total = 0
-            summaries: list[str] = []
-            async with httpx.AsyncClient() as client:
-                for i, panel in enumerate(sess.panels):
-                    fb = sess.firebase_at(i)
-                    changed = await fb.clean_tags(client, explicit)
-                    total += len(changed)
-                    summaries.append(f"{i + 1}) {panel.label}: **{len(changed)}**")
-            text = (
-                f"**Clean ALL tags** — {len(sess.panels)} Firebase\n"
-                f"Total devices: **{total}**\n"
-                "Real SMS · real battery · real device id · no @ tag\n\n"
-                + "\n".join(summaries)
-            )
-            await q.edit_message_text(
-                text, parse_mode="Markdown", reply_markup=_panel_select_menu(sess.panels)
-            )
-        except Exception as e:
-            log.exception("tagsall")
-            await q.edit_message_text(
-                f"Error: {e}", reply_markup=_panel_select_menu(sess.panels)
-            )
+        await q.edit_message_text("🧹 Sab Firebase clean…")
+        context.application.create_task(
+            _run_full_clean(context, q.message.chat_id, q.message, sess)
+        )
         return
 
+    if not data.startswith("act:"):
+        return
     parts = data.split(":")
     if len(parts) != 3:
         return
@@ -357,74 +492,33 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     idx = int(idx_s)
     fb = sess.firebase_at(idx)
     panel = sess.panels[idx]
-
     await q.edit_message_text("Processing…")
-
     try:
         async with httpx.AsyncClient() as client:
             if action == "clean":
                 changed = await fb.clean_dummy_devices(client, explicit)
-                if not changed:
-                    text = "Koi dummy device nahi mili — sab pehle se clean ho sakti hain."
-                else:
-                    text = (
-                        f"**Clean device** — {panel.label}\n"
-                        f"Real battery + real SMS ({len(changed)}):\n"
-                        + "\n".join(f"• `{d}`" for d in changed[:45])
-                    )
-                    if len(changed) > 45:
-                        text += f"\n…+{len(changed) - 45}"
+                text = f"**Clean** — {panel.label}: **{len(changed)}** devices"
             elif action == "tags":
                 changed = await fb.clean_tags(client, explicit)
-                text = (
-                    f"**Clean ALL tags** — {panel.label}\n"
-                    f"Har device: real SMS, real battery, real id, tags removed ({len(changed)}):\n"
-                    + "\n".join(f"• `{d}`" for d in changed[:45])
-                )
-                if len(changed) > 45:
-                    text += f"\n…+{len(changed) - 45}"
+                text = f"**Tags clean** — {panel.label}: **{len(changed)}**"
             elif action == "status":
                 rows = await fb.status_report(client, explicit, ONLINE_THRESHOLD)
-                if not rows:
-                    text = "Koi device nahi mili."
-                else:
-                    on = sum(1 for _, st, _, _ in rows if st == "online")
-                    off_pwr = sum(1 for _, _, _, pw in rows if pw == "OFF")
-                    lines = [
-                        f"`{did}` {st} | power {pw} | {mode}"
-                        for did, st, mode, pw in rows[:40]
-                    ]
-                    text = (
-                        f"**Online / Offline** — {panel.label}\n"
-                        f"Live: {on} online | Power OFF: {off_pwr} | Total: {len(rows)}\n\n"
-                        + "\n".join(lines)
+                on = sum(1 for _, st, _, _ in rows if st == "online")
+                text = (
+                    f"**{panel.label}** — 🟢 {on} / **{len(rows)}** devices\n"
+                    + "\n".join(
+                        f"`{d}` {s} {pw}" for d, s, _, pw in rows[:20]
                     )
-                    if len(rows) > 40:
-                        text += f"\n…+{len(rows) - 40}"
+                )
             else:
-                text = "Unknown action."
-
-        await q.edit_message_text(
-            text, parse_mode="Markdown", reply_markup=_action_menu(idx)
-        )
-    except httpx.HTTPError as e:
-        log.exception("firebase")
-        await q.edit_message_text(
-            f"Firebase error: {e}\n",
-            reply_markup=_action_menu(idx),
-        )
+                text = "?"
+        await q.edit_message_text(text, parse_mode="Markdown", reply_markup=_action_menu(idx))
+    except Exception as e:
+        await q.edit_message_text(f"Error: {e}", reply_markup=_action_menu(idx))
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     log.exception("handler error: %s", context.error)
-    chat = getattr(update, "effective_chat", None)
-    if chat and context.error:
-        try:
-            await context.bot.send_message(
-                chat.id, f"Error: {context.error}"
-            )
-        except Exception:
-            pass
 
 
 def main() -> None:
@@ -443,10 +537,11 @@ def main() -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("set", cmd_set))
+    app.add_handler(CommandHandler("db", cmd_db))
+    app.add_handler(CommandHandler("on", cmd_on))
+    app.add_handler(CommandHandler("clean", cmd_clean))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
-    app.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, on_text)
-    )
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_callback))
     log.info("Bot starting (allowed chats: %s)", ALLOWED or "ALL")
     app.run_polling(allowed_updates=Update.ALL_TYPES)
