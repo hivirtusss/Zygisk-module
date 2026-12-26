@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import time
+from io import BytesIO
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
@@ -25,6 +26,7 @@ from firebase_client import FirebaseDevices
 from job_runner import spawn_heavy_job
 from txt_parser import UploadConfig, is_plausible_auth, parse_txt
 from panel_filter import filter_alive_panels
+from panel_search import SearchOpts, parse_search_command, run_bank_search
 from worker_pool import MAX_PARALLEL_CHATS, PANEL_CONCURRENCY, WorkerPool
 
 load_dotenv()
@@ -175,6 +177,23 @@ def _on_status_menu() -> InlineKeyboardMarkup:
                     "⚡ Scan + auto clean tags/dummy", callback_data="scan:both:clean"
                 )
             ],
+            [
+                InlineKeyboardButton(
+                    "📄 Bank search TXT (online)", callback_data="search:online"
+                )
+            ],
+        ]
+    )
+
+
+def _search_export_menu() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("📄 Online bank TXT", callback_data="search:online"),
+                InlineKeyboardButton("📄 Offline", callback_data="search:offline"),
+            ],
+            [InlineKeyboardButton("📄 Both status TXT", callback_data="search:both")],
         ]
     )
 
@@ -185,7 +204,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "**Panel Bot**\n\n"
         "📂 `.txt` + `addtxt` — valid Firebase add (dead skip)\n"
-        "`/db` · `/on` 🟢⚫ · `/clean` full (tag + vault SMS)\n\n"
+        "`/db` · `/on` 🟢⚫ · `/clean` · `/search` bank TXT\n\n"
         "_@ tag hata · spam SMS cut · ownerVault se purana SMS wapas_",
         parse_mode="Markdown",
     )
@@ -355,6 +374,82 @@ async def _run_full_clean(
         await context.bot.send_message(chat_id, f"Clean error: {e}")
 
 
+async def _run_bank_search(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    status_msg,
+    sess: Session,
+    opts: SearchOpts,
+    client: httpx.AsyncClient,
+) -> None:
+    panels = [(p.url, p.auth) for p in sess.panels]
+    last_edit = 0.0
+
+    async def on_progress(prog) -> None:
+        nonlocal last_edit
+        now = time.time()
+        if now - last_edit < 2.0 and prog.panels_done != prog.panels_total:
+            return
+        last_edit = now
+        try:
+            await status_msg.edit_text(
+                f"🔎 Search **{prog.panels_done}/{prog.panels_total}** DB\n"
+                f"match devices: **{prog.matched}**"
+            )
+        except Exception:
+            pass
+
+    try:
+        await status_msg.edit_text(f"🔎 Bank search · **{len(panels)}** panels…")
+        text, stats = await run_bank_search(
+            panels, opts, ONLINE_THRESHOLD, client, on_progress
+        )
+        fname = f"sms_avlbal_bank_{int(time.time())}.txt"
+        doc = BytesIO(text.encode("utf-8"))
+        doc.name = fname
+        await status_msg.edit_text(
+            f"✅ **Search done**\n"
+            f"📄 Devices: **{stats['devices']}** · SMS: **{stats['sms']}**\n"
+            f"📂 DB: **{stats['panels_done']}/{stats['panels_total']}**"
+        )
+        await context.bot.send_document(
+            chat_id,
+            document=doc,
+            filename=fname,
+            caption="📄 AVL/BAL & BANK — panel-search format",
+        )
+    except Exception as e:
+        log.exception("search")
+        await context.bot.send_message(chat_id, f"Search error: {e}")
+
+
+async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not _allowed(update) or not update.message:
+        return
+    sess = _get_session(context)
+    if not sess:
+        await update.message.reply_text("Pehle **`.txt` file** bhejo (Firebase list).")
+        return
+    raw = update.message.text or "/search"
+    if raw.strip() in ("/search", "/searchbank"):
+        await update.message.reply_text(
+            "**Bank search** (dusre bot jaisa TXT)\n\n"
+            "`/search avl/bal, bank online`\n"
+            "ya neeche button:",
+            parse_mode="Markdown",
+            reply_markup=_search_export_menu(),
+        )
+        return
+    opts = parse_search_command(raw)
+    msg = await update.message.reply_text("🔎 Search start…")
+    chat_id = update.effective_chat.id
+
+    async def run(client):
+        await _run_bank_search(context, chat_id, msg, sess, opts, client)
+
+    spawn_heavy_job(context, chat_id, msg, run)
+
+
 async def _run_scan(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
@@ -467,7 +562,12 @@ async def _run_scan(
             f"📱 🟢 **{online}** · ⚫ **{offline}** · total **{dev_total}**\n"
             f"⏱️ {elapsed}s",
             parse_mode="Markdown",
-            reply_markup=_on_status_menu(),
+            reply_markup=InlineKeyboardMarkup(
+                [
+                    *(_on_status_menu().inline_keyboard),
+                    *(_search_export_menu().inline_keyboard),
+                ]
+            ),
         )
     except Exception as e:
         log.exception("scan")
@@ -614,6 +714,28 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
+    if data.startswith("search:"):
+        if not sess:
+            await q.edit_message_text("Pehle Firebase load karo.")
+            return
+        mode = data.split(":")[1] if ":" in data else "online"
+        opts = SearchOpts()
+        if mode == "offline":
+            opts = SearchOpts(online=False, offline=True)
+        elif mode == "both":
+            opts = SearchOpts(both_status=True, online=False, offline=False)
+        else:
+            opts = SearchOpts(online=True, offline=False)
+        opts.avl_bal = True
+        await q.edit_message_text(f"🔎 Bank search ({mode})…")
+        cid = q.message.chat_id
+
+        async def run(client):
+            await _run_bank_search(context, cid, q.message, sess, opts, client)
+
+        spawn_heavy_job(context, cid, q.message, run)
+        return
+
     if data.startswith("scan:"):
         if not sess:
             await q.edit_message_text("Pehle Firebase load karo.")
@@ -739,6 +861,8 @@ def main() -> None:
     app.add_handler(CommandHandler("db", cmd_db))
     app.add_handler(CommandHandler("on", cmd_on))
     app.add_handler(CommandHandler("clean", cmd_clean))
+    app.add_handler(CommandHandler("search", cmd_search))
+    app.add_handler(CommandHandler("searchbank", cmd_search))
     app.add_handler(MessageHandler(filters.Document.ALL, on_document))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, on_text))
     app.add_handler(CallbackQueryHandler(on_callback))
