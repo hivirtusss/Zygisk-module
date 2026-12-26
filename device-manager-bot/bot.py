@@ -343,23 +343,145 @@ def _on_status_menu() -> InlineKeyboardMarkup:
             ],
             [
                 InlineKeyboardButton(
-                    "📄 Bank search TXT (online)", callback_data="search:online"
+                    "📄 Bank search (buttons)", callback_data="nav:searchwiz"
                 )
             ],
         ]
     )
 
 
-def _search_export_menu() -> InlineKeyboardMarkup:
+SEARCH_WIZ_KEY = "search_wiz"
+
+
+def _search_wizard_reset(context: ContextTypes.DEFAULT_TYPE) -> dict:
+    w: dict = {}
+    context.user_data[SEARCH_WIZ_KEY] = w
+    return w
+
+
+def _search_wizard_get(context: ContextTypes.DEFAULT_TYPE) -> dict:
+    return context.user_data.setdefault(SEARCH_WIZ_KEY, {})
+
+
+def _search_wizard_opts(w: dict) -> SearchOpts:
+    st = w.get("st", "online")
+    opts = SearchOpts(avl_bal=w.get("avl_bal", True), bank_only=True)
+    if st == "offline":
+        opts.online, opts.offline, opts.both_status = False, True, False
+    elif st == "both":
+        opts.both_status, opts.online, opts.offline = True, False, False
+    else:
+        opts.online, opts.offline, opts.both_status = True, False, False
+    opts.days = int(w.get("days", 1))
+    opts.pin_both = w.get("pin", "both") != "no"
+    opts.tier = str(w.get("tier", "low_high"))
+    if opts.tier == "mixed_all":
+        opts.avl_bal = False
+    return opts
+
+
+def _search_step1_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
             [
-                InlineKeyboardButton("📄 Online bank TXT", callback_data="search:online"),
-                InlineKeyboardButton("📄 Offline", callback_data="search:offline"),
+                InlineKeyboardButton("🟢 Online", callback_data="swiz:st:online"),
+                InlineKeyboardButton("⚫ Offline", callback_data="swiz:st:offline"),
             ],
-            [InlineKeyboardButton("📄 Both status TXT", callback_data="search:both")],
+            [InlineKeyboardButton("🔄 Both status", callback_data="swiz:st:both")],
         ]
     )
+
+
+def _search_step2_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("1 Day", callback_data="swiz:days:1"),
+                InlineKeyboardButton("3 Days", callback_data="swiz:days:3"),
+                InlineKeyboardButton("7 Days", callback_data="swiz:days:7"),
+            ],
+            [
+                InlineKeyboardButton("15 Days", callback_data="swiz:days:15"),
+                InlineKeyboardButton("30 Days", callback_data="swiz:days:30"),
+                InlineKeyboardButton("All time", callback_data="swiz:days:0"),
+            ],
+        ]
+    )
+
+
+def _search_step3_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton("🔐 With PIN", callback_data="swiz:pin:with"),
+                InlineKeyboardButton("❌ Without", callback_data="swiz:pin:without"),
+            ],
+            [InlineKeyboardButton("🔄 Both (mix)", callback_data="swiz:pin:both")],
+        ]
+    )
+
+
+def _search_step4_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton("💰 2K–50K avl/bal", callback_data="swiz:tier:low_high")],
+            [
+                InlineKeyboardButton("📈 30K–90L", callback_data="swiz:tier:high_low"),
+                InlineKeyboardButton("🔀 Mixed all", callback_data="swiz:tier:mixed_all"),
+            ],
+            [InlineKeyboardButton("🏦 Bank 70K+", callback_data="swiz:tier:bank70k")],
+            [InlineKeyboardButton("⚡ START SEARCH", callback_data="swiz:go")],
+        ]
+    )
+
+
+def _search_export_menu() -> InlineKeyboardMarkup:
+    """Entry: panel-search style wizard."""
+    return _search_step1_keyboard()
+
+
+async def _search_wizard_show_step(
+    message,
+    n_panels: int,
+    step: int,
+    context: ContextTypes.DEFAULT_TYPE,
+) -> None:
+    w = _search_wizard_get(context)
+    head = f"🔎 **Search** · avl/bal & bank\n📁 **{n_panels}** loaded Firebase\n\n"
+    if step == 1:
+        body = "**Step 1/4** — Online ya offline devices?"
+        kb = _search_step1_keyboard()
+    elif step == 2:
+        st = {"online": "🟢 Online", "offline": "⚫ Offline", "both": "🔄 Both"}.get(
+            w.get("st", "online"), "🟢 Online"
+        )
+        body = f"Status: {st}\n\n**Step 2/4** — Kitne din purane SMS?"
+        kb = _search_step2_keyboard()
+    elif step == 3:
+        days = w.get("days", 1)
+        day_lbl = "All time" if days == 0 else f"Last {days} day(s)"
+        body = f"Days: **{day_lbl}**\n\n**Step 3/4** — UPI PIN filter?"
+        kb = _search_step3_keyboard()
+    else:
+        tier_lbl = {
+            "low_high": "2K–50K avl/bal",
+            "high_low": "30K–90L",
+            "mixed_all": "Mixed all",
+            "bank70k": "Bank 70K+",
+        }.get(w.get("tier", "low_high"), "2K–50K")
+        body = (
+            f"Tier: **{tier_lbl}**\n\n"
+            "**Step 4/4** — Balance range tap karo, phir **START SEARCH**"
+        )
+        kb = _search_step4_keyboard()
+    await message.edit_text(head + body, parse_mode="Markdown", reply_markup=kb)
+
+
+async def _callback_busy_guard(q, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    if heavy_job_running(context):
+        await q.answer("Pehle /cancel — job chal rahi hai", show_alert=True)
+        return True
+    return False
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -666,17 +788,16 @@ async def cmd_search(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         )
         return
     if raw.strip() in ("/search", "/searchbank"):
+        _search_wizard_reset(context)
+        n_panels = len(sess.panels)
         await telegram_retry(
             lambda: update.message.reply_text(
-                "**Bank search** (panel-search-bot jaisa TXT)\n\n"
-                "`/search avl/bal, bank online`\n"
-                "`/search bank, mixed, 7d`\n"
-                "• `avl/bal` — sirf available-balance SMS\n"
-                "• `online` / `offline` / `both`\n"
-                "• `high` / `mixed` / `bank70`\n\n"
-                "ya neeche button:",
+                f"🔎 **Search** · avl/bal & bank\n"
+                f"📁 **{n_panels}** loaded Firebase\n\n"
+                "**Step 1/4** — Online ya offline devices?\n\n"
+                "_Cmd: `/search avl/bal, bank online`_",
                 parse_mode="Markdown",
-                reply_markup=_search_export_menu(),
+                reply_markup=_search_step1_keyboard(),
             )
         )
         return
@@ -981,6 +1102,56 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         )
         return
 
+    if data == "nav:searchwiz":
+        if not sess:
+            await q.edit_message_text("Pehle `.txt` se Firebase load karo.")
+            return
+        if await _callback_busy_guard(q, context):
+            return
+        _search_wizard_reset(context)
+        await _search_wizard_show_step(q.message, len(sess.panels), 1, context)
+        return
+
+    if data.startswith("swiz:"):
+        if not sess:
+            await q.edit_message_text("Pehle `.txt` load karo.")
+            return
+        if await _callback_busy_guard(q, context):
+            return
+        parts = data.split(":")
+        w = _search_wizard_get(context)
+        n_panels = len(sess.panels)
+        tag = parts[1] if len(parts) > 1 else ""
+        if tag == "st" and len(parts) > 2:
+            w["st"] = parts[2]
+            await _search_wizard_show_step(q.message, n_panels, 2, context)
+        elif tag == "days" and len(parts) > 2:
+            w["days"] = int(parts[2])
+            await _search_wizard_show_step(q.message, n_panels, 3, context)
+        elif tag == "pin" and len(parts) > 2:
+            w["pin"] = parts[2]
+            await _search_wizard_show_step(q.message, n_panels, 4, context)
+        elif tag == "tier" and len(parts) > 2:
+            w["tier"] = parts[2]
+            w["avl_bal"] = parts[2] == "low_high"
+            await _search_wizard_show_step(q.message, n_panels, 4, context)
+        elif tag == "go":
+            w.setdefault("tier", "low_high")
+            w.setdefault("days", 1)
+            w.setdefault("st", "online")
+            opts = _search_wizard_opts(w)
+            await q.edit_message_text(
+                f"🔎 Search start · **{n_panels}** DB (counter aayega)…",
+                parse_mode="Markdown",
+            )
+            cid = q.message.chat_id
+
+            async def run(client):
+                await _run_bank_search(context, cid, q.message, sess, opts, client)
+
+            spawn_heavy_job(context, cid, q.message, run)
+        return
+
     if data == "nav:panels":
         if not sess:
             return
@@ -995,15 +1166,16 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         if not sess:
             await q.edit_message_text("Pehle Firebase load karo.")
             return
+        if await _callback_busy_guard(q, context):
+            return
         mode = data.split(":")[1] if ":" in data else "online"
-        opts = SearchOpts()
-        if mode == "offline":
-            opts = SearchOpts(online=False, offline=True)
-        elif mode == "both":
-            opts = SearchOpts(both_status=True, online=False, offline=False)
-        else:
-            opts = SearchOpts(online=True, offline=False)
-        opts.avl_bal = True
+        _search_wizard_reset(context)
+        w = _search_wizard_get(context)
+        w["st"] = mode if mode in ("online", "offline", "both") else "online"
+        w["days"] = 1
+        w["tier"] = "low_high"
+        w["avl_bal"] = True
+        opts = _search_wizard_opts(w)
         await q.edit_message_text(f"🔎 Bank search ({mode})…")
         cid = q.message.chat_id
 
@@ -1016,6 +1188,8 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if data.startswith("scan:"):
         if not sess:
             await q.edit_message_text("Pehle Firebase load karo.")
+            return
+        if await _callback_busy_guard(q, context):
             return
         parts = data.split(":")
         mode = parts[1] if len(parts) > 1 else "both"
