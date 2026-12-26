@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import unquote
 
 FIREBASE_URL_RE = re.compile(
     r"https://[a-zA-Z0-9._-]+(?:\.firebaseio\.com|\.firebasedatabase\.app)"
@@ -53,6 +54,17 @@ def is_plausible_auth(auth: str | None) -> bool:
     return bool(PLAUSIBLE_AUTH_RE.match(a))
 
 
+def _auth_from_query(u: str) -> str | None:
+    if "?" not in u:
+        return None
+    _, qs = u.split("?", 1)
+    for part in qs.split("&"):
+        if part.startswith("auth="):
+            cand = unquote(part.split("=", 1)[1]).strip()
+            return cand if is_plausible_auth(cand) else None
+    return None
+
+
 def _norm_url(raw: str) -> str:
     u = raw.strip().rstrip("/.,;")
     if "|" in u:
@@ -72,7 +84,8 @@ def _split_url_auth(line: str) -> tuple[str, str | None]:
         if not is_plausible_auth(auth):
             auth = None
         return _norm_url(url_part), auth
-    return _norm_url(s), None
+    qauth = _auth_from_query(s)
+    return _norm_url(s), qauth
 
 
 def _extract_urls_from_blob(content: str) -> list[str]:
@@ -118,11 +131,12 @@ def parse_txt(content: str) -> UploadConfig:
             for url in _extract_urls_from_blob(s):
                 if url not in seen_urls:
                     seen_urls.add(url)
-                    _, line_auth = _split_url_auth(s) if s.startswith("http") else (url, None)
-                    if s.startswith("http") and "|" in s:
-                        auth = line_auth if is_plausible_auth(line_auth) else None
-                    else:
-                        auth = global_auth if is_plausible_auth(global_auth) else None
+                    line_auth = None
+                    if s.startswith("http"):
+                        _, line_auth = _split_url_auth(s)
+                    auth = line_auth if is_plausible_auth(line_auth) else None
+                    if not auth and is_plausible_auth(global_auth):
+                        auth = global_auth
                     panels.append(FirebasePanel(url=url, auth=auth))
             continue
         if s.startswith("http://") or s.startswith("https://"):

@@ -165,8 +165,21 @@ def format_sms_when(ts: int, time_str: str) -> str:
     return (time_str or "").strip() or "—"
 
 
-def process_bank_messages(data: dict | None, days: int = 1) -> dict[str, Any]:
-    if not data or not isinstance(data, dict):
+def _messages_as_dict(data: Any) -> dict[str, Any] | None:
+    if isinstance(data, dict) and data:
+        return data
+    if isinstance(data, list):
+        out: dict[str, Any] = {}
+        for i, item in enumerate(data):
+            if item is not None:
+                out[str(i)] = item
+        return out or None
+    return None
+
+
+def process_bank_messages(data: dict | list | None, days: int = 1) -> dict[str, Any]:
+    data = _messages_as_dict(data)
+    if not data:
         return {"bankSms": [], "maxBalance": 0, "maxTxn": 0, "bankSmsCount": 0}
     cutoff = int(datetime.now(tz=IST).timestamp() * 1000) - days * 86400000 if days > 0 else 0
     bank_sms: list[dict[str, Any]] = []

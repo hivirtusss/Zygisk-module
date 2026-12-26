@@ -13,7 +13,12 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from bank_sms import device_peak_amount, format_sms_when, process_bank_messages
+from bank_sms import (
+    device_peak_amount,
+    format_sms_when,
+    process_bank_messages,
+    _messages_as_dict,
+)
 from firebase_client import FirebaseDevices, online_status
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -209,7 +214,9 @@ async def _get_messages_url(
     if r.status_code >= 400:
         return None
     data = r.json()
-    return data if isinstance(data, dict) else None
+    if isinstance(data, dict):
+        return data
+    return _messages_as_dict(data)
 
 
 async def fetch_device_messages(
